@@ -1,33 +1,57 @@
 "use client";
 
-import React, { useState } from "react";
-import { motion } from "framer-motion";
-import {
-  CheckSquare,
-  Building2,
-  Calendar,
-  Clock,
-  FileText,
-  AlertCircle,
-  ExternalLink,
-  Trash2,
-  CheckCircle2,
-  XCircle,
-  Loader2,
-} from "lucide-react";
-import { useStudentApplications, useWithdrawApplication } from "../../../hooks/useStudent";
-import { StatusBadge } from "../../../components/ui/StatusBadge";
-import { ConfirmModal } from "../../../components/ui/ConfirmModal";
-import { Tabs } from "../../../components/ui/Tabs";
-import { Application } from "../../../types/student";
+import { useState } from "react";
 import Link from "next/link";
+import { CheckCircle2, CheckSquare, Clock, ExternalLink, FileText, Trash2 } from "lucide-react";
 import toast from "react-hot-toast";
+import { useStudentApplications, useWithdrawApplication } from "@/app/hooks/useStudent";
+import type { Application } from "@/app/types/student";
+import { PageHeader } from "@/app/components/page-header";
+import { DataTable, type Column } from "@/app/components/data-table";
+import { StatusPill } from "@/app/components/status-pill";
+import { ConfirmModal } from "@/app/components/action-dialogs";
+import { EmptyState } from "@/app/components/empty-state";
+import { Button } from "@/app/components/ui/button";
+import { Tabs } from "@/app/components/ui/tabs";
+import { getApiError } from "@/app/lib/api-error";
+import { CompanyLogo } from "@/app/features/student/company-logo";
+import { useNow } from "@/app/features/student/use-now";
+
+const tabs = [
+  { id: "all", label: "All" },
+  { id: "applied", label: "Applied" },
+  { id: "reviewed", label: "Under review" },
+  { id: "accepted", label: "Accepted / placed" },
+  { id: "rejected", label: "Not selected" },
+  { id: "withdrawn", label: "Withdrawn" },
+];
+
+function describe(app: Application, now: number) {
+  const listing = typeof app.listingId === "object" ? app.listingId : null;
+  const company = typeof app.companyId === "object" ? app.companyId : null;
+  const appliedAt = new Date(app.appliedAt || app.createdAt);
+  const elapsedHours = (now - appliedAt.getTime()) / (1000 * 60 * 60);
+  return {
+    listingTitle: listing?.title || "Internship Position",
+    companyName: company?.name || "Company",
+    companyLogo: company?.logo,
+    appliedLabel: appliedAt.toLocaleDateString(undefined, {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    }),
+    hoursRemaining: Math.max(0, Math.floor(24 - elapsedHours)),
+    isEligibleForWithdrawal:
+      app.canWithdraw ?? (["applied", "reviewed"].includes(app.status) && elapsedHours < 24),
+  };
+}
 
 export default function StudentApplicationsPage() {
   const [activeTab, setActiveTab] = useState<string>("all");
   const [page, setPage] = useState(1);
   const [selectedAppToWithdraw, setSelectedAppToWithdraw] = useState<Application | null>(null);
   const [withdrawModalOpen, setWithdrawModalOpen] = useState(false);
+  const now = useNow();
 
   const { data: applicationsData, isLoading } = useStudentApplications({
     page,
@@ -45,240 +69,206 @@ export default function StudentApplicationsPage() {
       setWithdrawModalOpen(false);
       setSelectedAppToWithdraw(null);
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message;
-      toast.error(msg || "Failed to withdraw application.");
+      toast.error(getApiError(err).message || "Failed to withdraw application.");
     }
   };
 
-  const tabs = [
-    { id: "all", label: "All Applications" },
-    { id: "applied", label: "Applied" },
-    { id: "reviewed", label: "Under Review" },
-    { id: "accepted", label: "Accepted / Placed" },
-    { id: "rejected", label: "Not Selected" },
-    { id: "withdrawn", label: "Withdrawn" },
-  ];
+  const askWithdraw = (app: Application) => {
+    setSelectedAppToWithdraw(app);
+    setWithdrawModalOpen(true);
+  };
 
   const items = applicationsData?.items || [];
   const pagination = applicationsData?.pagination;
 
-  return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl lg:text-3xl font-extrabold text-white tracking-tight">
-            My Applications
-          </h1>
-          <p className="text-xs lg:text-sm text-slate-400 mt-1">
-            Track your SIWES applications, review interview statuses, and verify confirmed placements.
-          </p>
+  const placementNote = (app: Application) =>
+    app.placement?.confirmed ? (
+      <div className="flex items-start gap-2 rounded-xl bg-success-100 px-3 py-2">
+        <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success-500" />
+        <div className="min-w-0">
+          <p className="type-caption-medium text-success-700">Placement officially confirmed</p>
+          {app.placement.startDate && (
+            <p className="type-caption text-success-700">
+              Start: {new Date(app.placement.startDate).toLocaleDateString()}
+            </p>
+          )}
+          {app.placement.note && (
+            <p className="type-caption text-success-700">Note: {app.placement.note}</p>
+          )}
         </div>
-
-        <Link
-          href="/dashboard/listings"
-          className="self-start md:self-auto bg-[#F3A712] hover:bg-[#F3A712]/90 text-[#0B1120] font-bold text-xs uppercase tracking-wider py-2.5 px-5 rounded-xl shadow-[2px_2px_0px_0px_#FFFFFF] transition-all"
-        >
-          Browse More Openings
-        </Link>
       </div>
+    ) : null;
 
-      {/* Tabs Filter */}
-      <div className="flex items-center justify-between gap-4 overflow-x-auto">
-        <Tabs
-          tabs={tabs}
-          activeTab={activeTab}
-          onChange={(tab) => {
-            setActiveTab(tab);
-            setPage(1);
-          }}
-        />
-        {pagination && (
-          <span className="text-xs text-slate-400 font-medium hidden sm:inline shrink-0">
-            Total: {pagination.total} applications
+  const cvLink = (app: Application) =>
+    app.cvSnapshot?.url ? (
+      <a
+        href={app.cvSnapshot.url}
+        target="_blank"
+        rel="noreferrer"
+        className="inline-flex items-center gap-1.5 type-caption-medium text-brand hover:underline"
+      >
+        <FileText className="size-3.5" />
+        CV snapshot
+        <ExternalLink className="size-3" />
+      </a>
+    ) : (
+      <span className="type-caption text-fg-caption">—</span>
+    );
+
+  const withdrawAction = (app: Application) => {
+    const info = describe(app, now);
+    if (!info.isEligibleForWithdrawal) return null;
+    return (
+      <div className="flex items-center justify-end gap-2">
+        <span className="type-caption text-amber-700">{info.hoursRemaining}h left</span>
+        <Button variant="destructive-soft" size="sm" onClick={() => askWithdraw(app)}>
+          <Trash2 />
+          Withdraw
+        </Button>
+      </div>
+    );
+  };
+
+  const columns: Column<Application>[] = [
+    {
+      key: "position",
+      header: "Position",
+      render: (app) => {
+        const info = describe(app, now);
+        return (
+          <div className="flex min-w-0 items-center gap-3">
+            <CompanyLogo name={info.companyName} logo={info.companyLogo} className="size-10" />
+            <div className="min-w-0">
+              <p className="truncate type-body-sm-semibold text-fg-heading">{info.listingTitle}</p>
+              <p className="truncate type-caption text-fg-caption">{info.companyName}</p>
+            </div>
+          </div>
+        );
+      },
+    },
+    {
+      key: "status",
+      header: "Status",
+      render: (app) => (
+        <div className="flex max-w-xs flex-col items-start gap-2">
+          <StatusPill status={app.status} />
+          {placementNote(app)}
+        </div>
+      ),
+    },
+    {
+      key: "applied",
+      header: "Applied",
+      render: (app) => (
+        <span className="whitespace-nowrap type-body-sm text-fg-body">
+          {describe(app, now).appliedLabel}
+        </span>
+      ),
+    },
+    { key: "cv", header: "CV", render: (app) => cvLink(app) },
+    {
+      key: "actions",
+      header: <span className="sr-only">Actions</span>,
+      align: "right",
+      render: (app) => withdrawAction(app),
+    },
+  ];
+
+  const renderMobileCard = (app: Application) => {
+    const info = describe(app, now);
+    return (
+      <div className="flex flex-col gap-3">
+        <div className="flex items-start gap-3">
+          <CompanyLogo name={info.companyName} logo={info.companyLogo} className="size-10" />
+          <div className="min-w-0 flex-1">
+            <p className="type-body-sm-semibold text-fg-heading">{info.listingTitle}</p>
+            <p className="truncate type-caption text-fg-caption">{info.companyName}</p>
+          </div>
+          <StatusPill status={app.status} />
+        </div>
+        {placementNote(app)}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <span className="inline-flex items-center gap-1.5 type-caption text-fg-caption">
+            <Clock className="size-3.5" />
+            Applied {info.appliedLabel}
           </span>
+          {app.cvSnapshot?.url && cvLink(app)}
+        </div>
+        {info.isEligibleForWithdrawal && (
+          <div className="flex items-center justify-between gap-2 border-t border-line pt-3">
+            <span className="type-caption text-amber-700">
+              {info.hoursRemaining}h left to withdraw
+            </span>
+            <Button variant="destructive-soft" size="sm" onClick={() => askWithdraw(app)}>
+              <Trash2 />
+              Withdraw
+            </Button>
+          </div>
         )}
       </div>
+    );
+  };
 
-      {/* Content List */}
-      {isLoading ? (
-        <div className="space-y-4">
-          {Array.from({ length: 3 }).map((_, i) => (
-            <div
-              key={i}
-              className="h-36 bg-[#131B2E] border border-slate-800 rounded-2xl animate-pulse p-6"
+  const showEmpty = !isLoading && items.length === 0;
+
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        eyebrow="Applications"
+        title="My applications"
+        description="Track your SIWES applications, review statuses, and verify confirmed placements. You can hold up to two active applications."
+        actions={
+          <Button asChild>
+            <Link href="/dashboard/listings">Browse more openings</Link>
+          </Button>
+        }
+      />
+
+      {showEmpty ? (
+        <div className="flex flex-col gap-4">
+          <ApplicationsToolbar
+            activeTab={activeTab}
+            total={pagination?.total}
+            onChange={(tab) => {
+              setActiveTab(tab);
+              setPage(1);
+            }}
+          />
+          <div className="rounded-2xl border border-line bg-card shadow-card">
+            <EmptyState
+              icon={<CheckSquare />}
+              title="No applications found"
+              description="You haven't submitted applications in this category yet."
+              action={
+                <Button size="sm" className="mt-5" asChild>
+                  <Link href="/dashboard/listings">Explore open placements</Link>
+                </Button>
+              }
             />
-          ))}
-        </div>
-      ) : items.length === 0 ? (
-        <div className="bg-[#131B2E] border border-slate-800 rounded-3xl p-12 text-center max-w-md mx-auto">
-          <div className="w-16 h-16 rounded-2xl bg-slate-800 flex items-center justify-center text-slate-400 mx-auto mb-4">
-            <CheckSquare className="w-8 h-8 text-[#F3A712]" />
           </div>
-          <h3 className="text-lg font-bold text-white mb-1">No applications found</h3>
-          <p className="text-xs text-slate-400 mb-6">
-            You haven't submitted applications in this category yet.
-          </p>
-          <Link
-            href="/dashboard/listings"
-            className="inline-flex items-center gap-2 bg-[#F3A712] text-[#0B1120] font-bold text-xs px-5 py-2.5 rounded-xl"
-          >
-            Explore Open Placements
-          </Link>
         </div>
       ) : (
-        <div className="space-y-4">
-          {items.map((app) => {
-            const listing = typeof app.listingId === "object" ? app.listingId : null;
-            const listingTitle = listing?.title || "Internship Position";
-            const company = typeof app.companyId === "object" ? app.companyId : null;
-            const companyName = company?.name || "Company";
-            const companyLogo = company?.logo;
-
-            // Calculate 24-hour remaining countdown
-            const appliedTime = new Date(app.appliedAt || app.createdAt).getTime();
-            const now = Date.now();
-            const elapsedHours = (now - appliedTime) / (1000 * 60 * 60);
-            const hoursRemaining = Math.max(0, Math.floor(24 - elapsedHours));
-            const isEligibleForWithdrawal =
-              app.canWithdraw ?? (["applied", "reviewed"].includes(app.status) && elapsedHours < 24);
-
-            return (
-              <motion.div
-                key={app._id}
-                whileHover={{ y: -2 }}
-                className="bg-[#131B2E] border border-slate-800 hover:border-slate-700/80 rounded-2xl p-5 lg:p-6 shadow-lg transition-all space-y-4"
-              >
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  {/* Left: Company & Listing Info */}
-                  <div className="flex items-start gap-4">
-                    <div className="w-12 h-12 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center text-[#F3A712] overflow-hidden shrink-0">
-                      {companyLogo ? (
-                        <img
-                          src={companyLogo}
-                          alt={companyName}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <Building2 className="w-6 h-6" />
-                      )}
-                    </div>
-                    <div>
-                      <h3 className="text-base font-bold text-white tracking-tight">
-                        {listingTitle}
-                      </h3>
-                      <p className="text-xs text-slate-400 mt-0.5">{companyName}</p>
-                    </div>
-                  </div>
-
-                  {/* Right: Status Badge */}
-                  <div className="flex items-center gap-3 self-start sm:self-auto">
-                    <StatusBadge status={app.status} />
-                  </div>
-                </div>
-
-                {/* Placement Details Card if Accepted / Confirmed */}
-                {app.placement?.confirmed && (
-                  <div className="p-4 bg-emerald-950/30 border border-emerald-800/60 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-emerald-300">
-                    <div className="flex items-center gap-2.5">
-                      <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
-                      <div>
-                        <span className="font-bold text-emerald-200">
-                          Placement Officially Confirmed!
-                        </span>
-                        {app.placement.note && (
-                          <p className="text-[11px] text-emerald-400 mt-0.5">
-                            Note: {app.placement.note}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                    {app.placement.startDate && (
-                      <span className="text-[11px] text-emerald-400 font-medium shrink-0">
-                        Start: {new Date(app.placement.startDate).toLocaleDateString()}
-                      </span>
-                    )}
-                  </div>
-                )}
-
-                {/* Application Metadata & Action Row */}
-                <div className="pt-3 border-t border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-400">
-                  <div className="flex flex-wrap items-center gap-4">
-                    <span className="flex items-center gap-1.5">
-                      <Clock className="w-3.5 h-3.5 text-slate-500" />
-                      <span>
-                        Applied:{" "}
-                        {new Date(app.appliedAt || app.createdAt).toLocaleDateString(undefined, {
-                          month: "short",
-                          day: "numeric",
-                          year: "numeric",
-                        })}
-                      </span>
-                    </span>
-
-                    {app.cvSnapshot?.url && (
-                      <a
-                        href={app.cvSnapshot.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="flex items-center gap-1.5 text-amber-400 hover:text-amber-300 font-medium"
-                      >
-                        <FileText className="w-3.5 h-3.5" />
-                        <span>View CV Snapshot</span>
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
-                    )}
-                  </div>
-
-                  {/* 24h Withdrawal Action */}
-                  {isEligibleForWithdrawal && (
-                    <div className="flex items-center gap-2.5">
-                      <span className="text-[11px] text-amber-300/80 font-medium">
-                        {hoursRemaining}h left to withdraw
-                      </span>
-                      <button
-                        onClick={() => {
-                          setSelectedAppToWithdraw(app);
-                          setWithdrawModalOpen(true);
-                        }}
-                        className="inline-flex items-center gap-1 text-rose-400 hover:text-rose-300 font-semibold text-xs transition-colors py-1 px-2.5 rounded-lg bg-rose-950/30 border border-rose-900/40 hover:bg-rose-900/40"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        <span>Withdraw</span>
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </motion.div>
-            );
-          })}
-        </div>
+        <DataTable
+          columns={columns}
+          data={items}
+          keyExtractor={(app) => app._id}
+          isLoading={isLoading}
+          pagination={pagination}
+          onPageChange={(p) => setPage(p)}
+          renderMobileCard={renderMobileCard}
+          toolbar={
+            <ApplicationsToolbar
+              activeTab={activeTab}
+              total={pagination?.total}
+              onChange={(tab) => {
+                setActiveTab(tab);
+                setPage(1);
+              }}
+            />
+          }
+        />
       )}
 
-      {/* Pagination Controls */}
-      {pagination && pagination.pages > 1 && (
-        <div className="flex items-center justify-center gap-2 pt-6">
-          <button
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
-            disabled={!pagination.hasPrevious}
-            className="px-4 py-2 bg-[#131B2E] border border-slate-700 text-xs font-semibold rounded-xl text-slate-300 disabled:opacity-40"
-          >
-            Previous
-          </button>
-          <span className="text-xs text-slate-400 font-medium px-2">
-            Page {pagination.page} of {pagination.pages}
-          </span>
-          <button
-            onClick={() => setPage((p) => p + 1)}
-            disabled={!pagination.hasNext}
-            className="px-4 py-2 bg-[#131B2E] border border-slate-700 text-xs font-semibold rounded-xl text-slate-300 disabled:opacity-40"
-          >
-            Next
-          </button>
-        </div>
-      )}
-
-      {/* Withdraw Confirmation Modal */}
       <ConfirmModal
         isOpen={withdrawModalOpen}
         onClose={() => {
@@ -292,6 +282,27 @@ export default function StudentApplicationsPage() {
         variant="danger"
         isLoading={isWithdrawing}
       />
+    </div>
+  );
+}
+
+function ApplicationsToolbar({
+  activeTab,
+  total,
+  onChange,
+}: {
+  activeTab: string;
+  total?: number;
+  onChange: (tab: string) => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <Tabs tabs={tabs} activeTab={activeTab} onChange={onChange} />
+      {total !== undefined && (
+        <p className="hidden type-caption text-fg-caption sm:block">
+          Total: <span className="type-caption-medium text-fg-heading">{total}</span> applications
+        </p>
+      )}
     </div>
   );
 }

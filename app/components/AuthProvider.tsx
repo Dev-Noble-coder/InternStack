@@ -12,7 +12,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         const { user } = await authService.getMe();
         setUser(user);
-      } catch (error) {
+      } catch {
         // 401 is handled by interceptor which might refresh.
         // If it fully fails, interceptor throws here and we clear user.
         setUser(null);

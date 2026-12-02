@@ -1,37 +1,70 @@
 "use client";
 
-import React, { useState } from "react";
-import {
-  Briefcase,
-  Plus,
-  Search,
-  Building2,
-  Clock,
-  Edit2,
-  XCircle,
-  AlertCircle,
-  Loader2,
-  CheckCircle2,
-} from "lucide-react";
-import {
-  useAdminListings,
-  useCreateListing,
-  useUpdateListing,
-  useCloseListing,
-  useExpireListing,
-  useAdminCompanies,
-} from "../../../hooks/useAdmin";
-import { StatusBadge } from "../../../components/ui/StatusBadge";
-import { DataTable, Column } from "../../../components/ui/DataTable";
-import { Modal } from "../../../components/ui/Modal";
-import { ConfirmModal } from "../../../components/ui/ConfirmModal";
-import { Input } from "../../../components/ui/Input";
-import { Textarea } from "../../../components/ui/Textarea";
-import { Select } from "../../../components/ui/Select";
-import { Tabs } from "../../../components/ui/Tabs";
-import { Listing } from "../../../types/listing";
-import { useDebounce } from "../../../hooks/useDebounce";
+import { useState, type FormEvent } from "react";
 import toast from "react-hot-toast";
+import { Briefcase, CalendarClock, Clock, MapPin, Plus, Users, XCircle } from "lucide-react";
+import {
+  useAdminCompanies,
+  useAdminListings,
+  useCloseListing,
+  useCreateListing,
+  useExpireListing,
+} from "@/app/hooks/useAdmin";
+import { useDebounce } from "@/app/hooks/useDebounce";
+import { PageHeader } from "@/app/components/page-header";
+import { DataTable, type Column } from "@/app/components/data-table";
+import { StatusPill } from "@/app/components/status-pill";
+import { Modal } from "@/app/components/modal";
+import { ConfirmModal } from "@/app/components/action-dialogs";
+import { Tabs } from "@/app/components/ui/tabs";
+import { Badge } from "@/app/components/ui/badge";
+import { Button } from "@/app/components/ui/button";
+import { Field } from "@/app/components/ui/field";
+import { Input } from "@/app/components/ui/input";
+import { Select } from "@/app/components/ui/select";
+import { Textarea } from "@/app/components/ui/textarea";
+import type { Listing, WorkMode } from "@/app/types/listing";
+import { apiErrorMessage } from "@/app/lib/api-error";
+import { SearchInput } from "@/app/features/admin/part-a/search-input";
+
+type ListingForm = {
+  companyId: string;
+  title: string;
+  description: string;
+  location: string;
+  workMode: WorkMode;
+  internshipType: string;
+  requirements: string;
+  skills: string;
+  openings: number;
+  applicationDeadline: string;
+};
+
+const emptyForm: ListingForm = {
+  companyId: "",
+  title: "",
+  description: "",
+  location: "Lagos",
+  workMode: "onsite",
+  internshipType: "6-Month SIWES",
+  requirements: "",
+  skills: "",
+  openings: 1,
+  applicationDeadline: "",
+};
+
+const tabs = [
+  { id: "all", label: "All" },
+  { id: "published", label: "Published" },
+  { id: "closed", label: "Closed" },
+  { id: "expired", label: "Expired" },
+];
+
+const companyName = (item: Listing) =>
+  (typeof item.companyId === "object" ? item.companyId : null)?.name || "Company";
+
+const deadlineLabel = (item: Listing) =>
+  item.applicationDeadline ? new Date(item.applicationDeadline).toLocaleDateString() : "Rolling";
 
 export default function AdminListingsPage() {
   const [activeTab, setActiveTab] = useState<string>("all");
@@ -45,30 +78,9 @@ export default function AdminListingsPage() {
   const [closeModalOpen, setCloseModalOpen] = useState(false);
   const [selectedListing, setSelectedListing] = useState<Listing | null>(null);
   const [closeReason, setCloseReason] = useState("");
+  const [expireTarget, setExpireTarget] = useState<Listing | null>(null);
 
-  const [form, setForm] = useState<{
-    companyId: string;
-    title: string;
-    description: string;
-    location: string;
-    workMode: "onsite" | "remote" | "hybrid";
-    internshipType: string;
-    requirements: string;
-    skills: string;
-    openings: number;
-    applicationDeadline: string;
-  }>({
-    companyId: "",
-    title: "",
-    description: "",
-    location: "Lagos",
-    workMode: "onsite",
-    internshipType: "6-Month SIWES",
-    requirements: "",
-    skills: "",
-    openings: 1,
-    applicationDeadline: "",
-  });
+  const [form, setForm] = useState<ListingForm>(emptyForm);
 
   const { data: listingsData, isLoading } = useAdminListings({
     page,
@@ -84,7 +96,7 @@ export default function AdminListingsPage() {
   const { mutateAsync: closeListing, isPending: isClosing } = useCloseListing();
   const { mutateAsync: expireListing, isPending: isExpiring } = useExpireListing();
 
-  const handleCreateSubmit = async (e: React.FormEvent) => {
+  const handleCreateSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!form.companyId || !form.title) {
       toast.error("Please select a company and provide a title");
@@ -107,21 +119,9 @@ export default function AdminListingsPage() {
       });
       toast.success("Listing created and published!");
       setCreateModalOpen(false);
-      setForm({
-        companyId: "",
-        title: "",
-        description: "",
-        location: "Lagos",
-        workMode: "onsite",
-        internshipType: "6-Month SIWES",
-        requirements: "",
-        skills: "",
-        openings: 1,
-        applicationDeadline: "",
-      });
+      setForm(emptyForm);
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message;
-      toast.error(msg || "Failed to create listing");
+      toast.error(apiErrorMessage(err, "Failed to create listing"));
     }
   };
 
@@ -137,8 +137,7 @@ export default function AdminListingsPage() {
       setSelectedListing(null);
       setCloseReason("");
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message;
-      toast.error(msg || "Failed to close listing");
+      toast.error(apiErrorMessage(err, "Failed to close listing"));
     }
   };
 
@@ -146,263 +145,275 @@ export default function AdminListingsPage() {
     try {
       await expireListing(listing._id);
       toast.success("Listing marked as expired");
+      setExpireTarget(null);
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message;
-      toast.error(msg || "Failed to expire listing");
+      toast.error(apiErrorMessage(err, "Failed to expire listing"));
     }
   };
 
-  const tabs = [
-    { id: "all", label: "All Listings" },
-    { id: "published", label: "Published (Active)" },
-    { id: "closed", label: "Closed" },
-    { id: "expired", label: "Expired" },
-  ];
+  const openClose = (item: Listing) => {
+    setSelectedListing(item);
+    setCloseModalOpen(true);
+  };
 
   const items = listingsData?.items || [];
   const pagination = listingsData?.pagination;
 
+  const rowActions = (item: Listing, full = false) =>
+    item.status === "published" ? (
+      <div className={full ? "grid grid-cols-2 gap-2" : "flex items-center justify-end gap-2"}>
+        <Button variant="outline" size="sm" onClick={() => openClose(item)}>
+          Close
+        </Button>
+        <Button variant="ghost" size="sm" onClick={() => setExpireTarget(item)}>
+          Expire
+        </Button>
+      </div>
+    ) : null;
+
   const columns: Column<Listing>[] = [
     {
       key: "title",
-      header: "Listing Position",
-      render: (item) => {
-        const company = typeof item.companyId === "object" ? item.companyId : null;
-        return (
-          <div className="space-y-0.5">
-            <p className="font-bold text-white">{item.title}</p>
-            <p className="text-xs text-slate-400">{company?.name || "Company"}</p>
-          </div>
-        );
-      },
+      header: "Listing",
+      render: (item) => (
+        <div className="min-w-0 max-w-sm">
+          <p className="truncate type-body-sm-semibold text-fg-heading">{item.title}</p>
+          <p className="truncate type-caption text-fg-caption">{companyName(item)}</p>
+        </div>
+      ),
     },
     {
       key: "status",
       header: "Status",
-      render: (item) => <StatusBadge status={item.status} size="sm" />,
+      render: (item) => <StatusPill status={item.status} />,
     },
     {
       key: "workMode",
-      header: "Work Mode",
+      header: "Work mode",
       render: (item) => (
-        <span className="capitalize px-2 py-0.5 rounded bg-slate-800 text-xs text-slate-300 font-medium">
+        <Badge tone="outline" className="capitalize">
           {item.workMode || "Onsite"}
-        </span>
+        </Badge>
       ),
     },
     {
       key: "openings",
       header: "Slots",
       render: (item) => (
-        <span className="text-xs font-semibold text-white">{item.openings || 1} slots</span>
+        <span className="type-body-sm-medium text-fg-heading">{item.openings || 1} slots</span>
       ),
     },
     {
       key: "deadline",
       header: "Deadline",
-      render: (item) => (
-        <span className="text-xs text-slate-400">
-          {item.applicationDeadline
-            ? new Date(item.applicationDeadline).toLocaleDateString()
-            : "Rolling"}
-        </span>
-      ),
+      render: (item) => <span className="type-caption text-fg-caption">{deadlineLabel(item)}</span>,
     },
     {
       key: "actions",
-      header: "Actions",
+      header: <span className="sr-only">Actions</span>,
       align: "right",
-      render: (item) => (
-        <div className="flex items-center justify-end gap-2">
-          {item.status === "published" && (
-            <>
-              <button
-                onClick={() => {
-                  setSelectedListing(item);
-                  setCloseModalOpen(true);
-                }}
-                className="px-2.5 py-1 rounded-lg bg-amber-950/40 border border-amber-800/60 text-amber-300 hover:bg-amber-900/60 text-xs font-semibold"
-              >
-                Close
-              </button>
-              <button
-                onClick={() => handleExpire(item)}
-                className="px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 hover:bg-slate-700 text-xs font-semibold"
-              >
-                Expire
-              </button>
-            </>
-          )}
-        </div>
-      ),
+      render: (item) => rowActions(item),
     },
   ];
 
+  const renderMobileCard = (item: Listing) => (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="truncate type-body-sm-semibold text-fg-heading">{item.title}</p>
+          <p className="truncate type-caption text-fg-caption">{companyName(item)}</p>
+        </div>
+        <StatusPill status={item.status} />
+      </div>
+      <div className="flex flex-wrap gap-x-4 gap-y-1.5 type-caption text-fg-caption [&_svg]:size-3.5">
+        <span className="inline-flex items-center gap-1 capitalize">
+          <MapPin /> {item.workMode || "Onsite"}
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <Users /> {item.openings || 1} slots
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <Clock /> {deadlineLabel(item)}
+        </span>
+      </div>
+      {rowActions(item, true)}
+    </div>
+  );
+
+  const set = <K extends keyof ListingForm>(key: K, value: ListingForm[K]) =>
+    setForm({ ...form, [key]: value });
+
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl lg:text-3xl font-extrabold text-white tracking-tight">
-            Listings Management
-          </h1>
-          <p className="text-xs lg:text-sm text-slate-400 mt-1">
-            Create, publish, edit, and close SIWES placement opportunities across partner companies.
-          </p>
-        </div>
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        eyebrow="Admin"
+        title="Listings"
+        description="Create, publish and close SIWES placement opportunities across partner companies."
+        actions={
+          <Button onClick={() => setCreateModalOpen(true)}>
+            <Plus /> New listing
+          </Button>
+        }
+      />
 
-        <button
-          onClick={() => setCreateModalOpen(true)}
-          className="self-start sm:self-auto bg-[#F3A712] hover:bg-[#F3A712]/90 text-[#0B1120] font-bold text-xs uppercase tracking-wider py-3 px-5 rounded-xl shadow-[2px_2px_0px_0px_#FFFFFF] flex items-center gap-2 transition-all"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Post New Listing</span>
-        </button>
-      </div>
-
-      {/* Filter and Search */}
-      <div className="bg-[#131B2E] border border-slate-800 rounded-2xl p-4 space-y-4 shadow-lg">
-        <div className="relative w-full">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
-            placeholder="Search listings by title or description..."
-            className="w-full bg-[#0F172A] border border-slate-700 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder:text-slate-500 outline-none focus:border-[#F3A712]"
-          />
-        </div>
-
-        <Tabs
-          tabs={tabs}
-          activeTab={activeTab}
-          onChange={(tab) => {
-            setActiveTab(tab);
-            setPage(1);
-          }}
-        />
-      </div>
-
-      {/* Listings Table */}
       <DataTable
         columns={columns}
         data={items}
         keyExtractor={(item) => item._id}
         isLoading={isLoading}
+        emptyIcon={<Briefcase />}
         emptyTitle="No listings found"
         emptyDescription="Create a new listing to start receiving student applications."
         pagination={pagination}
         onPageChange={(p) => setPage(p)}
+        renderMobileCard={renderMobileCard}
+        toolbar={
+          <div className="flex flex-col gap-3">
+            <SearchInput
+              label="Search listings"
+              value={search}
+              onChange={(value) => {
+                setSearch(value);
+                setPage(1);
+              }}
+              placeholder="Search listings by title or description…"
+            />
+            <Tabs
+              tabs={tabs.map((t) =>
+                t.id === activeTab && pagination ? { ...t, count: pagination.total } : t,
+              )}
+              activeTab={activeTab}
+              onChange={(tab) => {
+                setActiveTab(tab);
+                setPage(1);
+              }}
+            />
+          </div>
+        }
       />
 
-      {/* Create Listing Modal */}
+      {/* Create listing */}
       <Modal
         isOpen={createModalOpen}
         onClose={() => setCreateModalOpen(false)}
         maxWidth="2xl"
-        title="Create New Internship Listing"
-        description="Publish a verified industrial training placement opportunity for students."
-      >
-        <form onSubmit={handleCreateSubmit} className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <Select
-              label="Employer / Company"
-              required
-              value={form.companyId}
-              onChange={(e) => setForm({ ...form, companyId: e.target.value })}
-              placeholder="Select Company..."
-              options={companies.map((c) => ({ value: c._id, label: c.name }))}
-            />
-            <Input
-              label="Position Title"
-              required
-              value={form.title}
-              onChange={(e) => setForm({ ...form, title: e.target.value })}
-              placeholder="e.g. Backend Engineering Intern"
-            />
-          </div>
-
-          <Textarea
-            label="Job Description"
-            rows={3}
-            required
-            value={form.description}
-            onChange={(e) => setForm({ ...form, description: e.target.value })}
-            placeholder="Provide overview of the role, daily tasks, and mentorship structure..."
-          />
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <Input
-              label="Primary Location / State"
-              value={form.location}
-              onChange={(e) => setForm({ ...form, location: e.target.value })}
-              placeholder="e.g. Lagos, Abuja"
-            />
-            <Select
-              label="Work Mode"
-              value={form.workMode}
-              onChange={(e) => setForm({ ...form, workMode: e.target.value as any })}
-              options={[
-                { value: "onsite", label: "Onsite" },
-                { value: "remote", label: "Remote" },
-                { value: "hybrid", label: "Hybrid" },
-              ]}
-            />
-            <Input
-              label="Number of Openings"
-              type="number"
-              min={1}
-              value={form.openings}
-              onChange={(e) => setForm({ ...form, openings: parseInt(e.target.value) || 1 })}
-            />
-          </div>
-
-          <Textarea
-            label="Key Requirements (One per line)"
-            rows={3}
-            value={form.requirements}
-            onChange={(e) => setForm({ ...form, requirements: e.target.value })}
-            placeholder="Must be in 300L or 400L&#10;Knowledge of JavaScript / Python&#10;Strong problem solving skills"
-          />
-
-          <Input
-            label="Skills (Comma-separated)"
-            value={form.skills}
-            onChange={(e) => setForm({ ...form, skills: e.target.value })}
-            placeholder="Node.js, PostgreSQL, Docker, Git"
-          />
-
-          <Input
-            label="Application Deadline"
-            type="date"
-            value={form.applicationDeadline}
-            onChange={(e) => setForm({ ...form, applicationDeadline: e.target.value })}
-          />
-
-          <div className="pt-3 border-t border-slate-800 flex items-center justify-end gap-3">
-            <button
-              type="button"
-              onClick={() => setCreateModalOpen(false)}
-              className="px-4 py-2 rounded-xl border border-slate-700 text-slate-300 text-xs font-semibold"
-            >
+        title="New internship listing"
+        description="Publish a verified industrial training placement for students."
+        footer={
+          <>
+            <Button variant="outline" type="button" onClick={() => setCreateModalOpen(false)}>
               Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={isCreating}
-              className="bg-[#F3A712] hover:bg-[#F3A712]/90 text-[#0B1120] font-bold text-xs py-2.5 px-5 rounded-xl shadow-[2px_2px_0px_0px_#FFFFFF] flex items-center gap-2 disabled:opacity-50"
-            >
-              {isCreating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
-              <span>Create & Publish</span>
-            </button>
-          </div>
+            </Button>
+            <Button type="submit" form="create-listing-form" loading={isCreating}>
+              {!isCreating && <Plus />} Create & publish
+            </Button>
+          </>
+        }
+      >
+        <form id="create-listing-form" onSubmit={handleCreateSubmit} className="space-y-6">
+          <section className="space-y-4">
+            <h4 className="type-label text-fg-caption">The role</h4>
+            <div className="grid gap-4 md:grid-cols-2">
+              <Field label="Employer / company" htmlFor="listing-company" required>
+                <Select
+                  id="listing-company"
+                  required
+                  value={form.companyId}
+                  onChange={(e) => set("companyId", e.target.value)}
+                  placeholder="Select company..."
+                  options={companies.map((c) => ({ value: c._id, label: c.name }))}
+                />
+              </Field>
+              <Field label="Position title" htmlFor="listing-title" required>
+                <Input
+                  id="listing-title"
+                  required
+                  value={form.title}
+                  onChange={(e) => set("title", e.target.value)}
+                  placeholder="e.g. Backend Engineering Intern"
+                />
+              </Field>
+            </div>
+            <Field label="Job description" htmlFor="listing-description" required>
+              <Textarea
+                id="listing-description"
+                rows={3}
+                required
+                value={form.description}
+                onChange={(e) => set("description", e.target.value)}
+                placeholder="Overview of the role, daily tasks and mentorship structure..."
+              />
+            </Field>
+          </section>
+
+          <section className="space-y-4">
+            <h4 className="type-label text-fg-caption">Logistics</h4>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Field label="Location / state" htmlFor="listing-location">
+                <Input
+                  id="listing-location"
+                  value={form.location}
+                  onChange={(e) => set("location", e.target.value)}
+                  placeholder="e.g. Lagos, Abuja"
+                />
+              </Field>
+              <Field label="Work mode" htmlFor="listing-workmode">
+                <Select
+                  id="listing-workmode"
+                  value={form.workMode}
+                  onChange={(e) => set("workMode", e.target.value as WorkMode)}
+                  options={[
+                    { value: "onsite", label: "Onsite" },
+                    { value: "remote", label: "Remote" },
+                    { value: "hybrid", label: "Hybrid" },
+                  ]}
+                />
+              </Field>
+              <Field label="Openings" htmlFor="listing-openings">
+                <Input
+                  id="listing-openings"
+                  type="number"
+                  min={1}
+                  value={form.openings}
+                  onChange={(e) => set("openings", parseInt(e.target.value) || 1)}
+                />
+              </Field>
+            </div>
+            <Field label="Application deadline" htmlFor="listing-deadline" hint="Leave empty for rolling applications.">
+              <Input
+                id="listing-deadline"
+                type="date"
+                icon={<CalendarClock />}
+                value={form.applicationDeadline}
+                onChange={(e) => set("applicationDeadline", e.target.value)}
+              />
+            </Field>
+          </section>
+
+          <section className="space-y-4">
+            <h4 className="type-label text-fg-caption">Requirements</h4>
+            <Field label="Key requirements" htmlFor="listing-requirements" hint="One per line.">
+              <Textarea
+                id="listing-requirements"
+                rows={3}
+                value={form.requirements}
+                onChange={(e) => set("requirements", e.target.value)}
+                placeholder={"Must be in 300L or 400L\nKnowledge of JavaScript / Python\nStrong problem solving skills"}
+              />
+            </Field>
+            <Field label="Skills" htmlFor="listing-skills" hint="Comma-separated.">
+              <Input
+                id="listing-skills"
+                value={form.skills}
+                onChange={(e) => set("skills", e.target.value)}
+                placeholder="Node.js, PostgreSQL, Docker, Git"
+              />
+            </Field>
+          </section>
         </form>
       </Modal>
 
-      {/* Close Listing Modal */}
+      {/* Close listing */}
       <Modal
         isOpen={closeModalOpen}
         onClose={() => {
@@ -410,37 +421,52 @@ export default function AdminListingsPage() {
           setSelectedListing(null);
         }}
         maxWidth="md"
-        title="Close Internship Listing"
+        title="Close listing"
         description="Closing this listing will notify all active applicants that the listing is closed."
+        footer={
+          <>
+            <Button variant="outline" type="button" onClick={() => setCloseModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button variant="destructive" onClick={handleCloseConfirm} loading={isClosing}>
+              {!isClosing && <XCircle />} Close listing
+            </Button>
+          </>
+        }
       >
         <div className="space-y-4">
-          <Input
-            label="Reason for Closing (Optional)"
-            value={closeReason}
-            onChange={(e) => setCloseReason(e.target.value)}
-            placeholder="e.g. Position filled / Slots exhausted"
-          />
-
-          <div className="pt-3 border-t border-slate-800 flex items-center justify-end gap-3">
-            <button
-              type="button"
-              onClick={() => setCloseModalOpen(false)}
-              className="px-4 py-2 rounded-xl border border-slate-700 text-slate-300 text-xs font-semibold"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={handleCloseConfirm}
-              disabled={isClosing}
-              className="bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 disabled:opacity-50"
-            >
-              {isClosing ? <Loader2 className="w-4 h-4 animate-spin" /> : <XCircle className="w-4 h-4" />}
-              <span>Confirm Close</span>
-            </button>
-          </div>
+          {selectedListing && (
+            <div className="rounded-xl border border-line bg-surface px-4 py-3">
+              <p className="truncate type-body-sm-semibold text-fg-heading">{selectedListing.title}</p>
+              <p className="truncate type-caption text-fg-caption">{companyName(selectedListing)}</p>
+            </div>
+          )}
+          <Field label="Reason for closing" htmlFor="close-reason" hint="Optional.">
+            <Input
+              id="close-reason"
+              value={closeReason}
+              onChange={(e) => setCloseReason(e.target.value)}
+              placeholder="e.g. Position filled / Slots exhausted"
+            />
+          </Field>
         </div>
       </Modal>
+
+      {/* Expire listing */}
+      <ConfirmModal
+        isOpen={!!expireTarget}
+        onClose={() => setExpireTarget(null)}
+        onConfirm={() => expireTarget && handleExpire(expireTarget)}
+        variant="danger"
+        title="Expire this listing?"
+        description={
+          expireTarget
+            ? `"${expireTarget.title}" will be marked as expired and stop accepting applications.`
+            : ""
+        }
+        confirmLabel="Expire listing"
+        isLoading={isExpiring}
+      />
     </div>
   );
 }

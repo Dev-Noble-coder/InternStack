@@ -1,18 +1,15 @@
-import NavBar from "../components/NavBar";
-import Footer from "../components/Footer";
+import { Navbar } from "@/app/features/landing/components/navbar";
+import { Footer } from "@/app/features/landing/components/footer";
+import { LandingMotion } from "@/app/features/landing/components/motion";
 
-export default function MainLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default function MainLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex flex-col min-h-screen">
-      <NavBar />
-      <main className="flex-grow">
-        {children}
-      </main>
-      <Footer />
-    </div>
+    <LandingMotion>
+      <div className="flex min-h-screen flex-col">
+        <Navbar />
+        <main className="flex-1">{children}</main>
+        <Footer />
+      </div>
+    </LandingMotion>
   );
 }

@@ -1,10 +1,409 @@
-@import url('https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,100..900;1,100..900&family=Plus+Jakarta+Sans:ital,wght@0,200..800;1,200..800&display=swap');
-
 @import "tailwindcss";
+@import "tw-animate-css";
 
-body{
-  padding: 0;
-  margin: 0;
-  box-sizing: border-box;
-  scroll-behavior: smooth;
+/*
+ * InternStack design system — light theme.
+ * Fonts come from next/font in app/layout.tsx (Plus Jakarta Sans for headings and buttons,
+ * Inter for everything else). Components use the tokens and `type-*` roles below, never hex.
+ */
+
+@custom-variant dark (&:is(.dark *));
+
+/* Viewports under 480px tall, e.g. a phone held sideways. */
+@custom-variant short (@media (max-height: 30rem));
+
+@theme inline {
+  --font-heading: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+
+  --color-brand: var(--brand);
+  --color-brand-50: var(--brand-50);
+  --color-brand-100: var(--brand-100);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-pressed: var(--brand-pressed);
+  --color-amber: var(--amber);
+  --color-amber-50: var(--amber-50);
+  --color-amber-100: var(--amber-100);
+  --color-amber-hover: var(--amber-hover);
+  --color-amber-700: var(--amber-700);
+  --color-fg-heading: var(--fg-heading);
+  --color-fg-body: var(--fg-body);
+  --color-fg-caption: var(--fg-caption);
+  --color-line: var(--line);
+  --color-divider: var(--divider);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+
+  --color-warning-100: var(--warning-100);
+  --color-warning-500: var(--warning-500);
+  --color-warning-700: var(--warning-700);
+  --color-success-100: var(--success-100);
+  --color-success-500: var(--success-500);
+  --color-success-700: var(--success-700);
+  --color-error-100: var(--error-100);
+  --color-error-500: var(--error-500);
+  --color-error-700: var(--error-700);
+  --color-info-100: var(--info-100);
+  --color-info-500: var(--info-500);
+  --color-info-700: var(--info-700);
+  --color-purple-100: var(--purple-100);
+  --color-purple-500: var(--purple-500);
+  --color-purple-700: var(--purple-700);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.4);
+
+  --shadow-card: 0 1px 1px rgb(20 26 51 / 0.03);
+  --shadow-lift: 0 1px 2px rgb(20 26 51 / 0.04), 0 6px 16px -8px rgb(20 26 51 / 0.1);
+  --shadow-pop: 0 12px 32px -12px rgb(20 26 51 / 0.2);
+
+  --animate-marquee: marquee 40s linear infinite;
+  --animate-float: float 6s ease-in-out infinite;
 }
+
+@keyframes marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+:root {
+  /* Brand: deep navy carries the brand; amber is the accent for highlights and hero marks. */
+  --brand: #1f2a5c;
+  --brand-50: #f3f4fa;
+  --brand-100: #e4e7f3;
+  --brand-hover: #19224d;
+  --brand-pressed: #131a3b;
+  --amber: #f3a712;
+  --amber-50: #fef8ea;
+  --amber-100: #fdecc4;
+  --amber-hover: #e09a0c;
+  --amber-700: #8f5e00;
+
+  /* Neutral */
+  --fg-heading: #141a33;
+  --fg-body: #4a5168;
+  --fg-caption: #868ca0;
+  --line: #ecebe6;
+  --divider: #e2e0d9;
+  --surface: #fafaf7; /* Page background */
+  --surface-2: #f4f3ee; /* Inset panels, table heads */
+  --white: #ffffff;
+
+  /* Status: 100 = tint background, 500 = main, 700 = text on tint */
+  --warning-100: #fff5e0;
+  --warning-500: #e59700;
+  --warning-700: #8f5e00;
+  --success-100: #e7f6ee;
+  --success-500: #1e9e5a;
+  --success-700: #146c3e;
+  --error-100: #fdecec;
+  --error-500: #d92d20;
+  --error-700: #a61b12;
+  --info-100: #e9f0fe;
+  --info-500: #2f6feb;
+  --info-700: #1f4fb0;
+  --purple-100: #f1ebfb;
+  --purple-500: #7a4fd1;
+  --purple-700: #56339e;
+
+  /* Semantic (what the ui/ primitives read) */
+  --background: var(--surface);
+  --foreground: var(--fg-heading);
+  --card: var(--white);
+  --card-foreground: var(--fg-heading);
+  --popover: var(--white);
+  --popover-foreground: var(--fg-heading);
+  --primary: var(--brand);
+  --primary-foreground: var(--white);
+  --secondary: var(--surface-2);
+  --secondary-foreground: var(--fg-heading);
+  --muted: var(--surface-2);
+  --muted-foreground: var(--fg-caption);
+  --accent: var(--brand-50);
+  --accent-foreground: var(--brand);
+  --destructive: var(--error-500);
+  --border: var(--line);
+  --input: var(--divider);
+  --ring: var(--brand);
+  --radius: 0.5rem; /* sharp: lg 8px, xl 11px, 2xl 14px, 3xl 19px */
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply scroll-smooth font-sans;
+  }
+  body {
+    @apply bg-background type-body text-fg-body antialiased;
+  }
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    @apply text-fg-heading;
+  }
+  ::selection {
+    @apply bg-amber-100 text-fg-heading;
+  }
+}
+
+/*
+ * Type roles. Every piece of text uses one role instead of mixing size/weight/leading classes,
+ * e.g. <h2 className="type-section text-fg-heading">. Roles set typography only — add a color.
+ * Keep the `typeRoles` list in app/lib/utils.ts in sync so `cn` knows a role replaces them.
+ */
+
+/* Display: the hero headline */
+@utility type-display {
+  font-family: var(--font-heading);
+  font-size: 2.5rem; /* 40px */
+  line-height: 1.05;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  @media (width >= 48rem) {
+    font-size: 4rem; /* 64px */
+  }
+  @media (width >= 80rem) {
+    font-size: 4.5rem; /* 72px */
+  }
+}
+
+/* Hero: the landing headline — regular weight, with <strong> for the bold words */
+@utility type-hero {
+  font-family: var(--font-heading);
+  font-size: 2.5rem; /* 40px */
+  line-height: 1.06;
+  font-weight: 400;
+  letter-spacing: -0.045em;
+  @media (width >= 48rem) {
+    font-size: 3.5rem; /* 56px */
+  }
+  @media (width >= 80rem) {
+    font-size: 4rem; /* 64px */
+  }
+}
+
+/* Numeral: the big outlined-grey numbers in the "Why us" row */
+@utility type-numeral {
+  font-family: var(--font-heading);
+  font-size: 4.5rem; /* 72px */
+  line-height: 0.8;
+  font-weight: 700;
+  letter-spacing: -0.06em;
+  @media (width >= 64rem) {
+    font-size: 5.5rem; /* 88px */
+  }
+}
+
+/* Section: a landing section's heading */
+@utility type-section {
+  font-family: var(--font-heading);
+  font-size: 1.875rem; /* 30px */
+  line-height: 1.1;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  @media (width >= 48rem) {
+    font-size: 2.75rem; /* 44px */
+  }
+}
+
+/* H1: a dashboard page title */
+@utility type-h1 {
+  font-family: var(--font-heading);
+  font-size: 1.5rem; /* 24px */
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  @media (width >= 48rem) {
+    font-size: 1.75rem; /* 28px */
+  }
+}
+
+/* H2: an auth page title, a big card title */
+@utility type-h2 {
+  font-family: var(--font-heading);
+  font-size: 1.5rem; /* 24px */
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+/* H3: a card or dialog title */
+@utility type-h3 {
+  font-family: var(--font-heading);
+  font-size: 1.125rem; /* 18px */
+  line-height: 1.35;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+/* H4: a small block title */
+@utility type-h4 {
+  font-family: var(--font-heading);
+  font-size: 1rem; /* 16px */
+  line-height: 1.4;
+  font-weight: 700;
+}
+
+/* Title: a landing card's title */
+@utility type-title {
+  font-family: var(--font-heading);
+  font-size: 1.25rem; /* 20px */
+  line-height: 1.3;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+/* Stat: a dashboard headline number */
+@utility type-stat {
+  font-family: var(--font-heading);
+  font-size: 1.75rem; /* 28px */
+  line-height: 1.15;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+/* Stat large: a landing figure */
+@utility type-stat-lg {
+  font-family: var(--font-heading);
+  font-size: 2rem; /* 32px */
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  @media (width >= 48rem) {
+    font-size: 2.5rem; /* 40px */
+  }
+}
+
+/* Lead: the paragraph under a hero or section heading */
+@utility type-lead {
+  font-family: var(--font-sans);
+  font-size: 1.0625rem; /* 17px */
+  line-height: 1.6;
+  font-weight: 400;
+  @media (width >= 48rem) {
+    font-size: 1.1875rem; /* 19px */
+  }
+}
+
+/* Body */
+@utility type-body {
+  font-family: var(--font-sans);
+  font-size: 1rem; /* 16px */
+  line-height: 1.55;
+  font-weight: 400;
+}
+
+/* Body/Small */
+@utility type-body-sm {
+  font-family: var(--font-sans);
+  font-size: 0.875rem; /* 14px */
+  line-height: 1.5;
+  font-weight: 400;
+}
+
+/* Body/Small Medium: labels, nav items, table cells that need weight */
+@utility type-body-sm-medium {
+  font-family: var(--font-sans);
+  font-size: 0.875rem; /* 14px */
+  line-height: 1.45;
+  font-weight: 500;
+}
+
+/* Body/Small Semi Bold */
+@utility type-body-sm-semibold {
+  font-family: var(--font-sans);
+  font-size: 0.875rem; /* 14px */
+  line-height: 1.45;
+  font-weight: 600;
+}
+
+/* Button: buttons and button-like links */
+@utility type-button {
+  font-family: var(--font-heading);
+  font-size: 0.875rem; /* 14px */
+  line-height: 1.25;
+  font-weight: 600;
+}
+
+/* Caption */
+@utility type-caption {
+  font-family: var(--font-sans);
+  font-size: 0.75rem; /* 12px */
+  line-height: 1.4;
+  font-weight: 400;
+}
+
+/* Caption Medium: badges, meta */
+@utility type-caption-medium {
+  font-family: var(--font-sans);
+  font-size: 0.75rem; /* 12px */
+  line-height: 1.4;
+  font-weight: 500;
+}
+
+/* Label: an eyebrow above a heading, a table column head */
+@utility type-label {
+  font-family: var(--font-sans);
+  font-size: 0.6875rem; /* 11px */
+  line-height: 1.35;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* A soft dotted backdrop for hero areas. */
+@utility bg-dots {
+  background-image: radial-gradient(var(--divider) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+/* Hide a scrollbar but keep scrolling (tab rows, chip rows). */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+

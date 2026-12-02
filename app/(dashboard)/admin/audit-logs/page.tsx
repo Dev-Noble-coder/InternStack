@@ -1,23 +1,41 @@
 "use client";
 
 import React, { useState } from "react";
+import { Braces, FileText, X } from "lucide-react";
+import { useAdminAuditLogs } from "@/app/hooks/useAdmin";
+import type { AuditLog } from "@/app/types/admin";
+import { PageHeader } from "@/app/components/page-header";
+import { DataTable, type Column } from "@/app/components/data-table";
+import { Badge } from "@/app/components/ui/badge";
+import { Button } from "@/app/components/ui/button";
+import { Field } from "@/app/components/ui/field";
+import { Input } from "@/app/components/ui/input";
+import { Select } from "@/app/components/ui/select";
+import { Avatar } from "@/app/components/ui/misc";
 import {
-  FileText,
-  Search,
-  Filter,
-  Shield,
-  Eye,
-  Calendar,
-  Clock,
-  User,
-  Layers,
-} from "lucide-react";
-import { useAdminAuditLogs } from "../../../hooks/useAdmin";
-import { DataTable, Column } from "../../../components/ui/DataTable";
-import { Modal } from "../../../components/ui/Modal";
-import { Select } from "../../../components/ui/Select";
-import { Input } from "../../../components/ui/Input";
-import { AuditLog } from "../../../types/admin";
+  ActionBadge,
+  AuditLogModal,
+  LogTime,
+  logActor,
+} from "@/app/features/admin/part-b/audit-log-parts";
+import { timeAgo, formatDateTime } from "@/app/lib/format";
+
+const actionOptions = [
+  "USER_SUSPENDED",
+  "USER_REACTIVATED",
+  "USER_DEACTIVATED",
+  "PROFILE_FLAGGED",
+  "COMPANY_CREATED",
+  "LISTING_CREATED",
+  "LISTING_CLOSED",
+  "APPLICATION_REVIEWED",
+  "APPLICATION_ACCEPTED",
+  "APPLICATION_REJECTED",
+  "PLACEMENT_CONFIRMED",
+  "ADMIN_INVITED",
+];
+
+const targetTypeOptions = ["User", "Listing", "Company", "Application", "Submission", "Invitation"];
 
 export default function AdminAuditLogsPage() {
   const [action, setAction] = useState("");
@@ -43,222 +61,181 @@ export default function AdminAuditLogsPage() {
     setInspectModalOpen(true);
   };
 
-  const getActionBadgeColor = (act: string) => {
-    if (act.includes("ACCEPTED") || act.includes("CONFIRMED") || act.includes("CREATED") || act.includes("REACTIVATED")) {
-      return "bg-emerald-950/60 text-emerald-400 border-emerald-800/80";
-    }
-    if (act.includes("SUSPENDED") || act.includes("CLOSED") || act.includes("FLAGGED") || act.includes("REJECTED") || act.includes("DEACTIVATED")) {
-      return "bg-rose-950/60 text-rose-400 border-rose-800/80";
-    }
-    return "bg-indigo-950/60 text-indigo-300 border-indigo-800/80";
+  const hasFilters = !!(action || targetType || from || to);
+  const clearFilters = () => {
+    setAction("");
+    setTargetType("");
+    setFrom("");
+    setTo("");
+    setPage(1);
   };
 
   const items = auditData?.items || [];
   const pagination = auditData?.pagination;
 
+  const actorCell = (log: AuditLog) => {
+    const actor = logActor(log);
+    return (
+      <div className="flex min-w-0 items-center gap-3">
+        <Avatar name={actor.name} className="size-8" />
+        <div className="min-w-0">
+          <p className="truncate type-body-sm-semibold text-fg-heading">{actor.name}</p>
+          <p className="truncate type-caption text-fg-caption">{actor.email}</p>
+        </div>
+      </div>
+    );
+  };
+
+  const targetCell = (log: AuditLog) => (
+    <div className="flex min-w-0 flex-col gap-1">
+      <Badge tone="outline">{log.targetType || "Resource"}</Badge>
+      {log.targetId && (
+        <span className="max-w-40 truncate font-mono type-caption text-fg-caption" title={log.targetId}>
+          {log.targetId}
+        </span>
+      )}
+    </div>
+  );
+
+  const inspectButton = (log: AuditLog) => (
+    <Button
+      variant="ghost"
+      size="sm"
+      onClick={(e) => {
+        e.stopPropagation();
+        openInspect(log);
+      }}
+    >
+      <Braces /> Metadata
+    </Button>
+  );
+
   const columns: Column<AuditLog>[] = [
-    {
-      key: "action",
-      header: "Action Performed",
-      render: (log) => (
-        <span
-          className={`inline-flex items-center px-2.5 py-1 rounded-md border text-xs font-mono font-bold ${getActionBadgeColor(
-            log.action
-          )}`}
-        >
-          {log.action}
-        </span>
-      ),
-    },
-    {
-      key: "performedBy",
-      header: "Admin Actor",
-      render: (log) => {
-        const actor = typeof log.performedBy === "object" ? log.performedBy : null;
-        return (
-          <div className="space-y-0.5">
-            <p className="font-semibold text-white">
-              {actor ? `${actor.firstName || ""} ${actor.lastName || ""}`.trim() : "Admin"}
-            </p>
-            <p className="text-xs text-slate-400">{actor?.email || "System"}</p>
-          </div>
-        );
-      },
-    },
-    {
-      key: "targetType",
-      header: "Target Resource",
-      render: (log) => (
-        <span className="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-xs text-slate-300 font-medium">
-          {log.targetType || "Resource"}
-        </span>
-      ),
-    },
-    {
-      key: "timestamp",
-      header: "Timestamp",
-      render: (log) => (
-        <span className="text-xs text-slate-400">
-          {new Date(log.timestamp || log.createdAt).toLocaleString(undefined, {
-            month: "short",
-            day: "numeric",
-            hour: "2-digit",
-            minute: "2-digit",
-          })}
-        </span>
-      ),
-    },
-    {
-      key: "actions",
-      header: "Metadata",
-      align: "right",
-      render: (log) => (
-        <button
-          onClick={() => openInspect(log)}
-          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-semibold border border-slate-700"
-        >
-          <Eye className="w-3.5 h-3.5" />
-          <span>JSON</span>
-        </button>
-      ),
-    },
+    { key: "action", header: "Action", render: (log) => <ActionBadge action={log.action} /> },
+    { key: "performedBy", header: "Actor", render: actorCell },
+    { key: "targetType", header: "Target", render: targetCell },
+    { key: "timestamp", header: "When", render: (log) => <LogTime log={log} /> },
+    { key: "actions", header: <span className="sr-only">Metadata</span>, align: "right", render: inspectButton },
   ];
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <h1 className="text-2xl lg:text-3xl font-extrabold text-white tracking-tight">
-          System Audit Trail & Security Logs
-        </h1>
-        <p className="text-xs lg:text-sm text-slate-400 mt-1">
-          Immutable log of administrative operations, student profile flags, placement verifications, and user suspensions.
-        </p>
-      </div>
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        eyebrow="Admin"
+        title="Audit trail"
+        description="Immutable log of administrative operations, student profile flags, placement verifications, and user suspensions."
+      />
 
-      {/* Filter Bar */}
-      <div className="bg-[#131B2E] border border-slate-800 rounded-2xl p-4 space-y-4 shadow-lg">
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
-          <Select
-            label="Filter by Action"
-            value={action}
-            onChange={(e) => {
-              setAction(e.target.value);
-              setPage(1);
-            }}
-            options={[
-              { value: "", label: "All Actions" },
-              { value: "USER_SUSPENDED", label: "USER_SUSPENDED" },
-              { value: "USER_REACTIVATED", label: "USER_REACTIVATED" },
-              { value: "USER_DEACTIVATED", label: "USER_DEACTIVATED" },
-              { value: "PROFILE_FLAGGED", label: "PROFILE_FLAGGED" },
-              { value: "COMPANY_CREATED", label: "COMPANY_CREATED" },
-              { value: "LISTING_CREATED", label: "LISTING_CREATED" },
-              { value: "LISTING_CLOSED", label: "LISTING_CLOSED" },
-              { value: "APPLICATION_REVIEWED", label: "APPLICATION_REVIEWED" },
-              { value: "APPLICATION_ACCEPTED", label: "APPLICATION_ACCEPTED" },
-              { value: "APPLICATION_REJECTED", label: "APPLICATION_REJECTED" },
-              { value: "PLACEMENT_CONFIRMED", label: "PLACEMENT_CONFIRMED" },
-              { value: "ADMIN_INVITED", label: "ADMIN_INVITED" },
-            ]}
-          />
-
-          <Select
-            label="Target Resource Type"
-            value={targetType}
-            onChange={(e) => {
-              setTargetType(e.target.value);
-              setPage(1);
-            }}
-            options={[
-              { value: "", label: "All Resource Types" },
-              { value: "User", label: "User" },
-              { value: "Listing", label: "Listing" },
-              { value: "Company", label: "Company" },
-              { value: "Application", label: "Application" },
-              { value: "Submission", label: "Submission" },
-              { value: "Invitation", label: "Invitation" },
-            ]}
-          />
-
-          <Input
-            label="From Date"
-            type="date"
-            value={from}
-            onChange={(e) => {
-              setFrom(e.target.value);
-              setPage(1);
-            }}
-          />
-
-          <Input
-            label="To Date"
-            type="date"
-            value={to}
-            onChange={(e) => {
-              setTo(e.target.value);
-              setPage(1);
-            }}
-          />
-        </div>
-      </div>
-
-      {/* Audit Logs Table */}
       <DataTable
         columns={columns}
         data={items}
         keyExtractor={(item) => item._id}
         isLoading={isLoading}
+        emptyIcon={<FileText />}
         emptyTitle="No audit records found"
-        emptyDescription="System audit entries matching your criteria will appear here."
+        emptyDescription={
+          hasFilters
+            ? "No entries match these filters. Try widening the date range."
+            : "System audit entries matching your criteria will appear here."
+        }
         pagination={pagination}
         onPageChange={(p) => setPage(p)}
+        onRowClick={openInspect}
+        toolbar={
+          <div className="flex flex-col gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <Field label="Action" htmlFor="audit-action">
+                <Select
+                  id="audit-action"
+                  value={action}
+                  onChange={(e) => {
+                    setAction(e.target.value);
+                    setPage(1);
+                  }}
+                  placeholder="All actions"
+                  options={actionOptions}
+                />
+              </Field>
+              <Field label="Target type" htmlFor="audit-target">
+                <Select
+                  id="audit-target"
+                  value={targetType}
+                  onChange={(e) => {
+                    setTargetType(e.target.value);
+                    setPage(1);
+                  }}
+                  placeholder="All resource types"
+                  options={targetTypeOptions}
+                />
+              </Field>
+              <Field label="From" htmlFor="audit-from">
+                <Input
+                  id="audit-from"
+                  type="date"
+                  value={from}
+                  max={to || undefined}
+                  onChange={(e) => {
+                    setFrom(e.target.value);
+                    setPage(1);
+                  }}
+                />
+              </Field>
+              <Field label="To" htmlFor="audit-to">
+                <Input
+                  id="audit-to"
+                  type="date"
+                  value={to}
+                  min={from || undefined}
+                  onChange={(e) => {
+                    setTo(e.target.value);
+                    setPage(1);
+                  }}
+                />
+              </Field>
+            </div>
+            {hasFilters && (
+              <div className="flex justify-end">
+                <Button variant="ghost" size="sm" onClick={clearFilters}>
+                  <X /> Clear filters
+                </Button>
+              </div>
+            )}
+          </div>
+        }
+        renderMobileCard={(log) => {
+          const actor = logActor(log);
+          const time = log.timestamp || log.createdAt;
+          return (
+            <div className="flex flex-col gap-2.5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <ActionBadge action={log.action} />
+                </div>
+                <span className="shrink-0 type-caption text-fg-caption">{timeAgo(time)}</span>
+              </div>
+              <p className="type-body-sm text-fg-body">
+                <span className="type-body-sm-semibold text-fg-heading">{actor.name}</span> on{" "}
+                <span className="type-body-sm-medium text-fg-heading">{log.targetType || "Resource"}</span>
+              </p>
+              <p className="truncate font-mono type-caption text-fg-caption">{log.targetId}</p>
+              <div className="flex items-center justify-between gap-3">
+                <span className="type-caption text-fg-caption">{formatDateTime(time)}</span>
+                {inspectButton(log)}
+              </div>
+            </div>
+          );
+        }}
       />
 
-      {/* Metadata Inspector Modal */}
       {selectedLog && (
-        <Modal
+        <AuditLogModal
+          log={selectedLog}
           isOpen={inspectModalOpen}
           onClose={() => {
             setInspectModalOpen(false);
             setSelectedLog(null);
           }}
-          maxWidth="lg"
-          title="Audit Log Payload & Context"
-          description={`Log Entry ID: ${selectedLog._id}`}
-        >
-          <div className="space-y-4">
-            <div className="p-4 bg-[#0F172A] border border-slate-800 rounded-2xl space-y-2 text-xs">
-              <div className="flex justify-between">
-                <span className="text-slate-500">Action:</span>
-                <span className="font-mono font-bold text-white">{selectedLog.action}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Target Type:</span>
-                <span className="text-white font-semibold">{selectedLog.targetType}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Target ID:</span>
-                <span className="font-mono text-slate-300">{selectedLog.targetId}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Timestamp:</span>
-                <span className="text-slate-300">
-                  {new Date(selectedLog.timestamp || selectedLog.createdAt).toISOString()}
-                </span>
-              </div>
-            </div>
-
-            <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block mb-2">
-                Metadata JSON Record
-              </span>
-              <pre className="p-4 bg-[#0B1120] border border-slate-800 rounded-2xl text-xs font-mono text-emerald-400 overflow-x-auto max-h-60 scrollbar-none">
-                {JSON.stringify(selectedLog.metadata || {}, null, 2)}
-              </pre>
-            </div>
-          </div>
-        </Modal>
+        />
       )}
     </div>
   );

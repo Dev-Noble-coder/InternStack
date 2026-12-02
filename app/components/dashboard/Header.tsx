@@ -1,67 +1,56 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import toast from "react-hot-toast";
+import { Bell, CheckCheck, ChevronRight, Menu, Search } from "lucide-react";
+import { cn } from "@/app/lib/utils";
+import { timeAgo } from "@/app/lib/format";
+import { Button } from "@/app/components/ui/button";
 import {
-  Menu,
-  Search,
-  Bell,
-  CheckCheck,
-  ArrowRight,
-  ExternalLink,
-} from "lucide-react";
-import { useAuthStore } from "../../stores/authStore";
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/app/components/ui/dropdown-menu";
+import { SearchDialog } from "@/app/components/dashboard/search-dialog";
+import { adminNav, isActivePath, OPEN_SEARCH_EVENT, studentNav } from "@/app/components/dashboard/nav";
 import {
-  useUnreadNotificationsCount,
-  useNotifications,
   useMarkAllNotificationsRead,
   useMarkNotificationRead,
-} from "../../hooks/useNotifications";
-import { SearchModal } from "./SearchModal";
-import { StatusBadge } from "../ui/StatusBadge";
-import toast from "react-hot-toast";
+  useNotifications,
+  useUnreadNotificationsCount,
+} from "@/app/hooks/useNotifications";
 
-interface DashboardHeaderProps {
-  setMobileOpen: (open: boolean) => void;
-}
-
-export const DashboardHeader: React.FC<DashboardHeaderProps> = ({ setMobileOpen }) => {
+/** Slim top bar: where you are, search and notifications. The account menu lives in the sidebar. */
+export function DashboardHeader({ setMobileOpen }: { setMobileOpen: (open: boolean) => void }) {
   const pathname = usePathname();
-  const { user } = useAuthStore();
   const [searchOpen, setSearchOpen] = useState(false);
-  const [notifOpen, setNotifOpen] = useState(false);
-  const notifRef = useRef<HTMLDivElement>(null);
 
   const { data: unreadCount = 0 } = useUnreadNotificationsCount();
   const { data: notificationsData } = useNotifications({ limit: 5 });
   const { mutateAsync: markAllRead, isPending: isMarkingAll } = useMarkAllNotificationsRead();
   const { mutateAsync: markRead } = useMarkNotificationRead();
+  const recent = notificationsData?.items ?? [];
 
-  const recentNotifications = notificationsData?.items || [];
-  const isInAdminSection = pathname.startsWith("/admin");
+  const inAdmin = pathname.startsWith("/admin");
+  const current = (inAdmin ? adminNav : studentNav).find((item) => isActivePath(pathname, item));
 
-  // Listen for Cmd+K / Ctrl+K
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === "k") {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        setSearchOpen((prev) => !prev);
+        setSearchOpen((open) => !open);
       }
     };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
-
-  // Close notifications dropdown when clicking outside
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
-        setNotifOpen(false);
-      }
+    const onOpen = () => setSearchOpen(true);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener(OPEN_SEARCH_EVENT, onOpen);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener(OPEN_SEARCH_EVENT, onOpen);
     };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
   const handleMarkAllRead = async () => {
@@ -73,162 +62,109 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({ setMobileOpen 
     }
   };
 
-  const handleMarkSingleRead = async (id: string) => {
-    try {
-      await markRead(id);
-    } catch {
-      // silent
-    }
-  };
-
   return (
     <>
-      <header className="h-20 bg-[#0B1120]/80 backdrop-blur-md border-b border-slate-800 flex items-center justify-between px-4 lg:px-8 sticky top-0 z-30 shadow-sm">
-        {/* Mobile menu hamburger button */}
-        <div className="flex items-center gap-3 lg:hidden">
-          <button
-            onClick={() => setMobileOpen(true)}
-            className="p-2 text-slate-400 hover:text-white transition-colors rounded-xl bg-slate-800/80 hover:bg-slate-700 border border-slate-700"
-            aria-label="Open sidebar"
-          >
-            <Menu className="w-5 h-5" />
-          </button>
-          <div className="flex items-center tracking-tight font-bold text-base">
-            <span className="text-[#F0CEA0]">Intern</span>
-            <span className="text-[#F1F5F9]">Stack</span>
-          </div>
-        </div>
+      <header className="sticky top-0 z-30 flex h-16 items-center gap-3 bg-background/90 px-4 backdrop-blur-md sm:px-6 lg:px-8">
+        <Button
+          variant="outline"
+          size="icon"
+          className="lg:hidden"
+          onClick={() => setMobileOpen(true)}
+          aria-label="Open menu"
+        >
+          <Menu />
+        </Button>
 
-        {/* Desktop Search Bar */}
-        <div className="hidden lg:flex items-center justify-center flex-1 max-w-xl mx-auto">
+        {/* Where you are */}
+        <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5">
+          <span className="hidden type-body-sm text-fg-caption sm:inline">{inAdmin ? "Admin console" : "Student portal"}</span>
+          <ChevronRight className="hidden size-3.5 text-divider sm:block" />
+          <span className="truncate type-body-sm-semibold text-fg-heading">{current?.name ?? "Dashboard"}</span>
+        </nav>
+
+        <div className="ml-auto flex items-center gap-2">
           <button
             type="button"
             onClick={() => setSearchOpen(true)}
-            className="relative w-full bg-[#131B2E] border border-slate-800 hover:border-slate-700 rounded-full h-11 flex items-center px-4 transition-all text-left shadow-inner group"
+            className="group hidden h-10 w-64 items-center gap-2.5 rounded-full border border-line bg-card px-4 text-left transition-colors hover:border-divider md:flex xl:w-80"
           >
-            <Search className="w-4 h-4 text-slate-400 group-hover:text-[#F3A712] shrink-0 transition-colors" />
-            <span className="w-full px-3 text-xs text-slate-400">
-              Search internships, applications, tools, or pages...
-            </span>
-            <kbd className="shrink-0 flex items-center justify-center font-mono font-bold text-slate-400 bg-slate-800/80 px-2 py-0.5 rounded text-[10px] border border-slate-700">
-              ⌘K
-            </kbd>
+            <Search className="size-4 text-fg-caption" />
+            <span className="flex-1 type-body-sm text-fg-caption">Search…</span>
+            <kbd className="rounded-md border border-line bg-surface px-1.5 type-caption text-fg-caption">⌘K</kbd>
           </button>
-        </div>
-
-        {/* Right Action Icons & Badges */}
-        <div className="flex items-center gap-3.5 ml-auto lg:ml-0">
-          {/* Active Mode Pill */}
-          <div className="hidden sm:flex items-center gap-2">
-            <StatusBadge status={user?.role || "student"} size="sm" />
-          </div>
-
-          {/* Search Button for Mobile */}
-          <button
+          <Button
+            variant="outline"
+            size="icon"
+            className="rounded-full md:hidden"
             onClick={() => setSearchOpen(true)}
-            className="lg:hidden p-2.5 bg-[#131B2E] rounded-xl border border-slate-800 text-slate-400 hover:text-white"
             aria-label="Search"
           >
-            <Search className="w-4 h-4" />
-          </button>
+            <Search />
+          </Button>
 
-          {/* Notification Bell Dropdown */}
-          <div className="relative" ref={notifRef}>
-            <button
-              onClick={() => setNotifOpen((prev) => !prev)}
-              className="relative w-10 h-10 bg-[#131B2E] hover:bg-slate-800 rounded-xl flex items-center justify-center border border-slate-800 transition-colors text-slate-300 hover:text-white shadow-sm"
-              aria-label="Notifications"
-            >
-              <Bell className="w-4 h-4" />
-              {unreadCount > 0 && (
-                <span className="absolute -top-1 -right-1 w-5 h-5 bg-rose-500 text-white rounded-full text-[10px] font-bold flex items-center justify-center shadow-[0_0_8px_rgba(244,63,94,0.6)] animate-pulse">
-                  {unreadCount > 9 ? "9+" : unreadCount}
-                </span>
-              )}
-            </button>
-
-            {/* Notification Popover */}
-            {notifOpen && (
-              <div className="absolute right-0 mt-3 w-80 sm:w-96 bg-[#131B2E] border border-slate-800 rounded-2xl shadow-2xl p-4 text-[#F1F5F9] z-50 animate-in fade-in-50 zoom-in-95 duration-150">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-800/80 mb-3">
-                  <div className="flex items-center gap-2">
-                    <h4 className="text-sm font-bold text-white">Notifications</h4>
-                    {unreadCount > 0 && (
-                      <span className="px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-500/30 text-rose-400 text-[10px] font-bold">
-                        {unreadCount} new
-                      </span>
-                    )}
-                  </div>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="icon" className="relative rounded-full" aria-label="Notifications">
+                <Bell />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 flex size-4.5 items-center justify-center rounded-full bg-error-500 type-caption-medium text-white ring-2 ring-background">
+                    {unreadCount > 9 ? "9+" : unreadCount}
+                  </span>
+                )}
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent className="w-[min(22rem,calc(100vw-2rem))] p-0">
+              <div className="flex items-center justify-between border-b border-line px-4 py-3">
+                <p className="type-h4 text-fg-heading">
+                  Notifications
                   {unreadCount > 0 && (
-                    <button
-                      onClick={handleMarkAllRead}
-                      disabled={isMarkingAll}
-                      className="text-[11px] font-semibold text-amber-400 hover:text-amber-300 flex items-center gap-1 disabled:opacity-50"
-                    >
-                      <CheckCheck className="w-3.5 h-3.5" />
-                      <span>Mark all read</span>
-                    </button>
+                    <span className="ml-2 rounded-full bg-error-100 px-2 py-0.5 type-caption-medium text-error-700">
+                      {unreadCount} new
+                    </span>
                   )}
-                </div>
-
-                <div className="space-y-2 max-h-72 overflow-y-auto pr-1 scrollbar-none">
-                  {recentNotifications.length === 0 ? (
-                    <div className="py-8 text-center text-xs text-slate-400">
-                      No notifications yet.
-                    </div>
-                  ) : (
-                    recentNotifications.map((n) => (
-                      <div
-                        key={n._id}
-                        onClick={() => handleMarkSingleRead(n._id)}
-                        className={`p-3 rounded-xl border text-left transition-colors cursor-pointer ${
-                          !n.isRead
-                            ? "bg-[#1E293B]/70 border-amber-500/30 hover:bg-[#1E293B]"
-                            : "bg-slate-900/40 border-slate-800/60 hover:bg-slate-800/50"
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <p className="text-xs font-bold text-white leading-snug">
-                            {n.title}
-                          </p>
-                          {!n.isRead && (
-                            <span className="w-2 h-2 rounded-full bg-[#F3A712] shrink-0 mt-1" />
-                          )}
-                        </div>
-                        <p className="text-[11px] text-slate-300 mt-1 leading-normal line-clamp-2">
-                          {n.message}
-                        </p>
-                        <span className="text-[10px] text-slate-500 mt-2 block">
-                          {new Date(n.createdAt).toLocaleDateString(undefined, {
-                            month: "short",
-                            day: "numeric",
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}
-                        </span>
-                      </div>
-                    ))
-                  )}
-                </div>
-
-                <div className="pt-3 mt-3 border-t border-slate-800/80 text-center">
-                  <Link
-                    href={isInAdminSection ? "/dashboard/notifications" : "/dashboard/notifications"}
-                    onClick={() => setNotifOpen(false)}
-                    className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-300 hover:text-[#F3A712] transition-colors"
-                  >
-                    <span>View all notifications</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </Link>
-                </div>
+                </p>
+                {unreadCount > 0 && (
+                  <Button variant="link" size="sm" onClick={handleMarkAllRead} disabled={isMarkingAll}>
+                    <CheckCheck /> Mark all read
+                  </Button>
+                )}
               </div>
-            )}
-          </div>
+              <div className="max-h-80 overflow-y-auto p-1.5">
+                {recent.length === 0 ? (
+                  <p className="px-4 py-8 text-center type-body-sm text-fg-caption">You&apos;re all caught up.</p>
+                ) : (
+                  recent.map((n) => (
+                    <DropdownMenuItem
+                      key={n._id}
+                      onSelect={(e) => {
+                        e.preventDefault();
+                        if (!n.isRead) markRead(n._id).catch(() => undefined);
+                      }}
+                      className="items-start gap-3 py-2.5"
+                    >
+                      <span className={cn("mt-1.5 size-2 shrink-0 rounded-full", n.isRead ? "bg-transparent" : "bg-brand")} />
+                      <span className="min-w-0 flex-1">
+                        <span className={cn("block truncate type-body-sm-semibold", n.isRead ? "text-fg-body" : "text-fg-heading")}>
+                          {n.title}
+                        </span>
+                        <span className="line-clamp-2 type-caption text-fg-caption">{n.message}</span>
+                        <span className="mt-1 block type-caption text-fg-caption">{timeAgo(n.createdAt)}</span>
+                      </span>
+                    </DropdownMenuItem>
+                  ))
+                )}
+              </div>
+              <div className="border-t border-line p-1.5">
+                <DropdownMenuItem asChild className="justify-center text-brand">
+                  <Link href="/dashboard/notifications">View all notifications</Link>
+                </DropdownMenuItem>
+              </div>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </header>
 
-      {/* Global Command Search Modal */}
-      <SearchModal isOpen={searchOpen} onClose={() => setSearchOpen(false)} />
+      <SearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
     </>
   );
-};
+}

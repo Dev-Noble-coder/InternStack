@@ -1,33 +1,67 @@
 "use client";
 
-import React, { useState } from "react";
+import { useState, type FormEvent } from "react";
+import toast from "react-hot-toast";
+import { CheckCircle2, ExternalLink, Eye, Globe, Inbox, PenLine, Sparkles, XCircle } from "lucide-react";
 import {
-  Inbox,
-  Globe,
-  FileEdit,
-  CheckCircle2,
-  XCircle,
-  Eye,
-  ExternalLink,
-  Building2,
-  Sparkles,
-  Loader2,
-  AlertCircle,
-} from "lucide-react";
-import {
+  useAdminCompanies,
   useAdminSubmissions,
   useApproveSubmission,
   useRejectSubmission,
-  useAdminCompanies,
-} from "../../../hooks/useAdmin";
-import { StatusBadge } from "../../../components/ui/StatusBadge";
-import { DataTable, Column } from "../../../components/ui/DataTable";
-import { Modal } from "../../../components/ui/Modal";
-import { Select } from "../../../components/ui/Select";
-import { Textarea } from "../../../components/ui/Textarea";
-import { Tabs } from "../../../components/ui/Tabs";
-import { ListingSubmission } from "../../../types/student";
-import toast from "react-hot-toast";
+} from "@/app/hooks/useAdmin";
+import { PageHeader } from "@/app/components/page-header";
+import { DataTable, type Column } from "@/app/components/data-table";
+import { StatusPill } from "@/app/components/status-pill";
+import { Modal } from "@/app/components/modal";
+import { Tabs } from "@/app/components/ui/tabs";
+import { Badge } from "@/app/components/ui/badge";
+import { Button } from "@/app/components/ui/button";
+import { Field } from "@/app/components/ui/field";
+import { Select } from "@/app/components/ui/select";
+import { Textarea } from "@/app/components/ui/textarea";
+import type { ListingSubmission } from "@/app/types/student";
+import { apiErrorMessage } from "@/app/lib/api-error";
+
+const tabs = [
+  { id: "all", label: "All leads" },
+  { id: "pending", label: "Pending" },
+  { id: "processing", label: "Processing" },
+  { id: "reviewed", label: "Ready for approval" },
+  { id: "approved", label: "Approved" },
+  { id: "rejected", label: "Rejected" },
+];
+
+function leadTitle(item: ListingSubmission) {
+  return (
+    item.extractedData?.title ||
+    item.manualData?.title ||
+    (item.sourceUrl ? item.sourceUrl.replace(/^https?:\/\//, "").slice(0, 32) + "..." : "Lead")
+  );
+}
+
+const leadCompany = (item: ListingSubmission) =>
+  item.extractedData?.companyName || item.manualData?.companyName || "Unknown";
+
+function TypeBadge({ type }: { type: ListingSubmission["type"] }) {
+  return type === "url" ? (
+    <Badge tone="info">
+      <Globe /> Web crawler
+    </Badge>
+  ) : (
+    <Badge tone="neutral">
+      <PenLine /> Manual lead
+    </Badge>
+  );
+}
+
+function Detail({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="min-w-0">
+      <dt className="type-caption text-fg-caption">{label}</dt>
+      <dd className="mt-0.5 break-words type-body-sm-semibold text-fg-heading">{value}</dd>
+    </div>
+  );
+}
 
 export default function AdminSubmissionsPage() {
   const [activeTab, setActiveTab] = useState<string>("all");
@@ -71,12 +105,11 @@ export default function AdminSubmissionsPage() {
       setSelectedSubmission(null);
       setSelectedCompanyId("");
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message;
-      toast.error(msg || "Failed to approve submission");
+      toast.error(apiErrorMessage(err, "Failed to approve submission"));
     }
   };
 
-  const handleRejectConfirm = async (e: React.FormEvent) => {
+  const handleRejectConfirm = async (e: FormEvent) => {
     e.preventDefault();
     if (!selectedSubmission) return;
 
@@ -91,8 +124,7 @@ export default function AdminSubmissionsPage() {
       setSelectedSubmission(null);
       setRejectNote("");
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message;
-      toast.error(msg || "Failed to reject submission");
+      toast.error(apiErrorMessage(err, "Failed to reject submission"));
     }
   };
 
@@ -102,113 +134,112 @@ export default function AdminSubmissionsPage() {
     setInspectModalOpen(true);
   };
 
-  const tabs = [
-    { id: "all", label: "All Leads" },
-    { id: "pending", label: "Pending" },
-    { id: "processing", label: "Processing (Crawler)" },
-    { id: "reviewed", label: "Ready for Approval" },
-    { id: "approved", label: "Approved (Live)" },
-    { id: "rejected", label: "Rejected" },
-  ];
-
   const items = submissionsData?.items || [];
   const pagination = submissionsData?.pagination;
 
   const columns: Column<ListingSubmission>[] = [
     {
       key: "title",
-      header: "Lead / Position Title",
-      render: (item) => {
-        const title =
-          item.extractedData?.title ||
-          item.manualData?.title ||
-          (item.sourceUrl ? item.sourceUrl.replace(/^https?:\/\//, "").slice(0, 32) + "..." : "Lead");
-        const company = item.extractedData?.companyName || item.manualData?.companyName || "Unknown";
-
-        return (
-          <div className="space-y-0.5">
-            <p className="font-bold text-white line-clamp-1">{title}</p>
-            <p className="text-xs text-slate-400">{company}</p>
-          </div>
-        );
-      },
+      header: "Lead",
+      render: (item) => (
+        <div className="min-w-0 max-w-sm">
+          <p className="truncate type-body-sm-semibold text-fg-heading">{leadTitle(item)}</p>
+          <p className="truncate type-caption text-fg-caption">{leadCompany(item)}</p>
+        </div>
+      ),
     },
     {
       key: "type",
-      header: "Type",
-      render: (item) => (
-        <span className="capitalize px-2 py-0.5 rounded bg-slate-800 text-[11px] font-semibold text-slate-300">
-          {item.type === "url" ? "Web Crawler" : "Manual Lead"}
-        </span>
-      ),
+      header: "Source",
+      render: (item) => <TypeBadge type={item.type} />,
     },
     {
       key: "status",
       header: "Status",
-      render: (item) => <StatusBadge status={item.status} size="sm" />,
+      render: (item) => <StatusPill status={item.status} />,
     },
     {
       key: "createdAt",
       header: "Submitted",
       render: (item) => (
-        <span className="text-xs text-slate-400">
-          {new Date(item.createdAt).toLocaleDateString()}
-        </span>
+        <span className="type-caption text-fg-caption">{new Date(item.createdAt).toLocaleDateString()}</span>
       ),
     },
     {
       key: "actions",
-      header: "Actions",
+      header: <span className="sr-only">Actions</span>,
       align: "right",
       render: (item) => (
-        <button
-          onClick={() => openInspect(item)}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-400 text-xs font-semibold border border-slate-700 transition-colors"
-        >
-          <Eye className="w-3.5 h-3.5" />
-          <span>Inspect Lead</span>
-        </button>
+        <Button variant="outline" size="sm" onClick={() => openInspect(item)}>
+          <Eye /> Inspect
+        </Button>
       ),
     },
   ];
 
+  const renderMobileCard = (item: ListingSubmission) => (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="truncate type-body-sm-semibold text-fg-heading">{leadTitle(item)}</p>
+          <p className="truncate type-caption text-fg-caption">{leadCompany(item)}</p>
+        </div>
+        <StatusPill status={item.status} />
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <TypeBadge type={item.type} />
+        <span className="type-caption text-fg-caption">
+          Submitted {new Date(item.createdAt).toLocaleDateString()}
+        </span>
+      </div>
+      <Button variant="outline" size="sm" className="w-full" onClick={() => openInspect(item)}>
+        <Eye /> Inspect lead
+      </Button>
+    </div>
+  );
+
+  const description =
+    selectedSubmission?.extractedData?.description || selectedSubmission?.manualData?.description;
+  const location = selectedSubmission?.extractedData?.location || selectedSubmission?.manualData?.location;
+  const deadline = selectedSubmission?.extractedData?.deadline || selectedSubmission?.manualData?.deadline;
+  const canDecide =
+    !!selectedSubmission && selectedSubmission.status !== "approved";
+  const canReject = canDecide && selectedSubmission?.status !== "rejected";
+
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <h1 className="text-2xl lg:text-3xl font-extrabold text-white tracking-tight">
-          Submissions Review Queue
-        </h1>
-        <p className="text-xs lg:text-sm text-slate-400 mt-1">
-          Review job leads gathered via the AI Web Intelligence Crawler and student contributions. Convert approved leads directly into live listings.
-        </p>
-      </div>
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        eyebrow="Admin"
+        title="Submissions queue"
+        description="Leads gathered by the web crawler and contributed by students. Approve a lead to turn it into a live listing."
+      />
 
-      {/* Tabs Filter */}
-      <div className="bg-[#131B2E] border border-slate-800 rounded-2xl p-4 shadow-lg">
-        <Tabs
-          tabs={tabs}
-          activeTab={activeTab}
-          onChange={(tab) => {
-            setActiveTab(tab);
-            setPage(1);
-          }}
-        />
-      </div>
-
-      {/* Submissions Table */}
       <DataTable
         columns={columns}
         data={items}
         keyExtractor={(item) => item._id}
         isLoading={isLoading}
+        emptyIcon={<Inbox />}
         emptyTitle="No submissions in queue"
         emptyDescription="When new leads are scraped or submitted by students, they will appear here."
         pagination={pagination}
         onPageChange={(p) => setPage(p)}
+        renderMobileCard={renderMobileCard}
+        toolbar={
+          <Tabs
+            tabs={tabs.map((t) =>
+              t.id === activeTab && pagination ? { ...t, count: pagination.total } : t,
+            )}
+            activeTab={activeTab}
+            onChange={(tab) => {
+              setActiveTab(tab);
+              setPage(1);
+            }}
+          />
+        }
       />
 
-      {/* Inspect & Approval Modal */}
+      {/* Inspect & approve */}
       {selectedSubmission && (
         <Modal
           isOpen={inspectModalOpen}
@@ -217,155 +248,131 @@ export default function AdminSubmissionsPage() {
             setSelectedSubmission(null);
           }}
           maxWidth="2xl"
-          title="Inspect Internship Lead"
+          title="Inspect internship lead"
           description={`Submission ID: ${selectedSubmission._id}`}
+          footer={
+            <>
+              {canReject && (
+                <Button
+                  variant="destructive-soft"
+                  className="sm:mr-auto"
+                  onClick={() => setRejectModalOpen(true)}
+                >
+                  <XCircle /> Reject lead
+                </Button>
+              )}
+              <Button variant="outline" onClick={() => setInspectModalOpen(false)}>
+                Close
+              </Button>
+              {canDecide && (
+                <Button
+                  onClick={handleApprove}
+                  loading={isApproving}
+                  disabled={!selectedCompanyId}
+                >
+                  {!isApproving && <CheckCircle2 />} Approve & publish
+                </Button>
+              )}
+            </>
+          }
         >
           <div className="space-y-5">
-            {/* Top Status Banner */}
-            <div className="flex items-center justify-between p-3.5 bg-[#0F172A] border border-slate-800 rounded-xl text-xs">
-              <div className="flex items-center gap-2">
-                <span className="text-slate-400">Status:</span>
-                <StatusBadge status={selectedSubmission.status} size="sm" />
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <StatusPill status={selectedSubmission.status} />
+                <TypeBadge type={selectedSubmission.type} />
               </div>
               {selectedSubmission.sourceUrl && (
-                <a
-                  href={selectedSubmission.sourceUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-amber-400 hover:text-amber-300 font-semibold"
-                >
-                  <Globe className="w-3.5 h-3.5" />
-                  <span>Open Source Link</span>
-                  <ExternalLink className="w-3 h-3" />
-                </a>
+                <Button variant="link" size="sm" asChild>
+                  <a href={selectedSubmission.sourceUrl} target="_blank" rel="noreferrer">
+                    <Globe /> Open source link <ExternalLink />
+                  </a>
+                </Button>
               )}
             </div>
 
-            {/* Extracted Details */}
-            <div className="p-4 bg-slate-900/60 border border-slate-800 rounded-2xl space-y-3">
-              <div className="grid grid-cols-2 gap-4 text-xs">
+            <section className="space-y-4">
+              <h4 className="type-label text-fg-caption">Extracted details</h4>
+              <dl className="grid gap-4 sm:grid-cols-2">
+                <Detail
+                  label="Position title"
+                  value={
+                    selectedSubmission.extractedData?.title ||
+                    selectedSubmission.manualData?.title ||
+                    "Untitled Lead"
+                  }
+                />
+                <Detail
+                  label="Employer / company"
+                  value={
+                    selectedSubmission.extractedData?.companyName ||
+                    selectedSubmission.manualData?.companyName ||
+                    "Not specified"
+                  }
+                />
+                {location && <Detail label="Location" value={location} />}
+                {deadline && <Detail label="Deadline" value={new Date(deadline).toLocaleDateString()} />}
+              </dl>
+              {description && (
                 <div>
-                  <span className="text-slate-500 block">Position Title</span>
-                  <span className="font-bold text-white text-sm">
-                    {selectedSubmission.extractedData?.title ||
-                      selectedSubmission.manualData?.title ||
-                      "Untitled Lead"}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-slate-500 block">Employer / Company</span>
-                  <span className="font-bold text-white text-sm">
-                    {selectedSubmission.extractedData?.companyName ||
-                      selectedSubmission.manualData?.companyName ||
-                      "Not specified"}
-                  </span>
-                </div>
-              </div>
-
-              {(selectedSubmission.extractedData?.description ||
-                selectedSubmission.manualData?.description) && (
-                <div>
-                  <span className="text-slate-500 text-xs block mb-1">Description</span>
-                  <p className="text-xs text-slate-300 leading-relaxed max-h-40 overflow-y-auto pr-1">
-                    {selectedSubmission.extractedData?.description ||
-                      selectedSubmission.manualData?.description}
+                  <p className="mb-1.5 type-caption text-fg-caption">Description</p>
+                  <p className="max-h-48 overflow-y-auto rounded-xl bg-surface p-3.5 type-body-sm whitespace-pre-line text-fg-body">
+                    {description}
                   </p>
                 </div>
               )}
-            </div>
+            </section>
 
-            {/* Company Assignment for Approval */}
-            {selectedSubmission.status !== "approved" && (
-              <div className="p-4 bg-[#1E293B]/70 border border-amber-500/30 rounded-2xl space-y-3">
-                <div className="flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-[#F3A712]" />
-                  <h4 className="text-xs font-bold text-white uppercase tracking-wider">
-                    Convert to Live Listing
-                  </h4>
+            {canDecide && (
+              <section className="space-y-3 rounded-2xl border border-amber-100 bg-amber-50 p-4">
+                <div className="flex items-center gap-2 text-amber-700 [&_svg]:size-4">
+                  <Sparkles />
+                  <h4 className="type-label text-amber-700">Convert to live listing</h4>
                 </div>
-                <Select
-                  label="Assign to Company"
-                  required
-                  value={selectedCompanyId}
-                  onChange={(e) => setSelectedCompanyId(e.target.value)}
-                  placeholder="Select registered partner company..."
-                  options={companies.map((c) => ({ value: c._id, label: c.name }))}
-                />
-              </div>
+                <Field label="Assign to company" htmlFor="submission-company" required>
+                  <Select
+                    id="submission-company"
+                    required
+                    value={selectedCompanyId}
+                    onChange={(e) => setSelectedCompanyId(e.target.value)}
+                    placeholder="Select registered partner company..."
+                    options={companies.map((c) => ({ value: c._id, label: c.name }))}
+                  />
+                </Field>
+              </section>
             )}
-
-            {/* Action Buttons */}
-            <div className="pt-3 border-t border-slate-800 flex items-center justify-between gap-3">
-              {selectedSubmission.status !== "rejected" && selectedSubmission.status !== "approved" && (
-                <button
-                  type="button"
-                  onClick={() => setRejectModalOpen(true)}
-                  className="px-4 py-2.5 rounded-xl bg-rose-950/40 border border-rose-900/60 text-rose-300 hover:bg-rose-900/60 font-semibold text-xs transition-colors"
-                >
-                  Reject Lead
-                </button>
-              )}
-
-              <div className="flex items-center gap-3 ml-auto">
-                <button
-                  type="button"
-                  onClick={() => setInspectModalOpen(false)}
-                  className="px-4 py-2.5 rounded-xl border border-slate-700 text-slate-300 text-xs font-semibold hover:bg-slate-800"
-                >
-                  Close
-                </button>
-
-                {selectedSubmission.status !== "approved" && (
-                  <button
-                    type="button"
-                    onClick={handleApprove}
-                    disabled={isApproving || !selectedCompanyId}
-                    className="bg-[#F3A712] hover:bg-[#F3A712]/90 text-[#0B1120] font-bold text-xs py-2.5 px-5 rounded-xl shadow-[2px_2px_0px_0px_#FFFFFF] flex items-center gap-2 disabled:opacity-50"
-                  >
-                    {isApproving ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
-                    <span>Approve & Publish Listing</span>
-                  </button>
-                )}
-              </div>
-            </div>
           </div>
         </Modal>
       )}
 
-      {/* Reject Reason Modal */}
+      {/* Reject with note */}
       <Modal
         isOpen={rejectModalOpen}
         onClose={() => setRejectModalOpen(false)}
         maxWidth="md"
-        title="Reject Internship Submission"
-        description="Optionally provide a reason for rejecting this opportunity lead."
-      >
-        <form onSubmit={handleRejectConfirm} className="space-y-4">
-          <Textarea
-            label="Admin Rejection Note"
-            rows={3}
-            value={rejectNote}
-            onChange={(e) => setRejectNote(e.target.value)}
-            placeholder="e.g. Duplicate link, expired role, or incomplete requirements..."
-          />
-
-          <div className="pt-3 border-t border-slate-800 flex items-center justify-end gap-3">
-            <button
-              type="button"
-              onClick={() => setRejectModalOpen(false)}
-              className="px-4 py-2 rounded-xl border border-slate-700 text-slate-300 text-xs font-semibold"
-            >
+        title="Reject submission"
+        description="Optionally give a reason for rejecting this lead."
+        footer={
+          <>
+            <Button variant="outline" type="button" onClick={() => setRejectModalOpen(false)}>
               Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={isRejecting}
-              className="bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 disabled:opacity-50"
-            >
-              {isRejecting ? <Loader2 className="w-4 h-4 animate-spin" /> : <XCircle className="w-4 h-4" />}
-              <span>Confirm Rejection</span>
-            </button>
-          </div>
+            </Button>
+            <Button variant="destructive" type="submit" form="reject-submission-form" loading={isRejecting}>
+              {!isRejecting && <XCircle />} Confirm rejection
+            </Button>
+          </>
+        }
+      >
+        <form id="reject-submission-form" onSubmit={handleRejectConfirm}>
+          <Field label="Admin note" htmlFor="reject-note">
+            <Textarea
+              id="reject-note"
+              rows={3}
+              value={rejectNote}
+              onChange={(e) => setRejectNote(e.target.value)}
+              placeholder="e.g. Duplicate link, expired role, or incomplete requirements..."
+            />
+          </Field>
         </form>
       </Modal>
     </div>

@@ -1,23 +1,20 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono, Montserrat } from "next/font/google";
+import { Inter, Plus_Jakarta_Sans } from "next/font/google";
 import { Toaster } from 'react-hot-toast';
 import { Analytics } from "@vercel/analytics/react"
 import "./globals.css";
 import Providers from "./providers";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const inter = Inter({
   subsets: ["latin"],
+  variable: "--font-inter",
+  display: "swap",
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+const jakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
-});
-
-const montserrat = Montserrat({
-  subsets: ['latin'],
-  variable: '--font-montserrat', // Define a CSS variable name
+  variable: "--font-jakarta",
+  display: "swap",
 });
 
 export const metadata: Metadata = {
@@ -61,15 +58,20 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
-      <body
-        className={`${montserrat.className} antialiased`}
-      >
+    <html lang="en" className={`${inter.variable} ${jakarta.variable}`}>
+      <body>
         <Providers>
           {children}
         </Providers>
         <Analytics />
-        <Toaster />
+        <Toaster
+          position="top-center"
+          toastOptions={{
+            className: "!rounded-xl !border !border-line !bg-card !px-4 !py-3 !text-sm !text-fg-heading !shadow-pop",
+            success: { iconTheme: { primary: "var(--success-500)", secondary: "white" } },
+            error: { iconTheme: { primary: "var(--error-500)", secondary: "white" } },
+          }}
+        />
       </body>
     </html>
   );

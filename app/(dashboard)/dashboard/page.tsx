@@ -1,38 +1,52 @@
 "use client";
 
-import React, { useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import { motion } from "framer-motion";
+import { ArrowRight, Bell, Briefcase, CheckSquare, FileCheck, Search, Send, Sparkles } from "lucide-react";
+import { useAuthStore } from "@/app/stores/authStore";
+import { useStudentDashboard, useStudentProfile } from "@/app/hooks/useStudent";
+import { useApplyToListing } from "@/app/hooks/useListings";
+import { useStudentApplicationBreakdown, useStudentMetrics } from "@/app/hooks/useMetrics";
+import { useNotifications, useUnreadNotificationsCount } from "@/app/hooks/useNotifications";
+import type { Listing } from "@/app/types/listing";
+import { PageHeader } from "@/app/components/page-header";
+import { StatCard, StatGrid } from "@/app/components/stat-card";
+import { EmptyState } from "@/app/components/empty-state";
+import { SuccessModal, FailureModal } from "@/app/components/action-dialogs";
+import { Button } from "@/app/components/ui/button";
+import { Card } from "@/app/components/ui/card";
+import { getApiError } from "@/app/lib/api-error";
+import { ListingCard, ListingCardSkeleton } from "@/app/features/student/listing-card";
+import { useNow } from "@/app/features/student/use-now";
 import {
-  Briefcase,
-  CheckSquare,
-  FileCheck,
-  ArrowRight,
-  Sparkles,
-  AlertCircle,
-  Building2,
-  MapPin,
-  Clock,
-  Send,
-  Loader2,
-  CheckCircle2,
-  GraduationCap,
-  BadgeCheck,
-} from "lucide-react";
-import { useAuthStore } from "../../stores/authStore";
-import { useStudentDashboard } from "../../hooks/useStudent";
-import { useApplyToListing } from "../../hooks/useListings";
-import { StatCard } from "../../components/ui/StatCard";
-import { ProgressBar } from "../../components/ui/ProgressBar";
-import { StatusBadge } from "../../components/ui/StatusBadge";
-import { SuccessModal } from "../../components/ui/SuccessModal";
-import { FailureModal } from "../../components/ui/FailureModal";
-import { Listing } from "../../types/listing";
-import toast from "react-hot-toast";
+  ProfileChecklist,
+  ProfileStrength,
+  SiwesCountdown,
+  deriveChecklist,
+} from "@/app/features/student/overview/profile-band";
+import {
+  ApplicationsBreakdown,
+  ClosingSoon,
+  LatestNotifications,
+  WeeklyActivity,
+} from "@/app/features/student/overview/insights";
+
+function greeting(now: number) {
+  const h = new Date(now).getHours();
+  if (h < 12) return "Good morning";
+  if (h < 17) return "Good afternoon";
+  return "Good evening";
+}
 
 export default function StudentDashboardPage() {
   const { user } = useAuthStore();
-  const { data: dashboard, isLoading, error } = useStudentDashboard();
+  const now = useNow();
+  const { data: dashboard, isLoading } = useStudentDashboard();
+  const { data: profile, isLoading: profileLoading } = useStudentProfile();
+  const { data: metrics, isLoading: metricsLoading } = useStudentMetrics();
+  const breakdown = useStudentApplicationBreakdown();
+  const { data: notifications, isLoading: notificationsLoading } = useNotifications({ limit: 4 });
+  const { data: unreadCount } = useUnreadNotificationsCount();
   const { mutateAsync: applyToListing, isPending: isApplying } = useApplyToListing();
 
   const [selectedListing, setSelectedListing] = useState<Listing | null>(null);
@@ -53,9 +67,10 @@ export default function StudentDashboardPage() {
       await applyToListing(listing._id);
       setSuccessModalOpen(true);
     } catch (err: unknown) {
-      const errRes = (err as { response?: { data?: { error?: { message?: string; code?: string } } } })?.response?.data?.error;
-      const message = errRes?.message || "Could not submit application. Please ensure your profile is complete.";
-      const code = errRes?.code || "APPLICATION_ERROR";
+      const errRes = getApiError(err);
+      const message =
+        errRes.message || "Could not submit application. Please ensure your profile is complete.";
+      const code = errRes.code || "APPLICATION_ERROR";
       setFailureModalData({
         isOpen: true,
         title: "Application Notice",
@@ -66,245 +81,165 @@ export default function StudentDashboardPage() {
   };
 
   const displayName = user?.firstName || dashboard?.profile?.firstName || "Student";
-  const completion = dashboard?.profile?.completionPercentage ?? 0;
-  const isReady = dashboard?.profile?.isReadyToApply ?? false;
+  const completion = dashboard?.profile?.completionPercentage ?? profile?.completionPercentage ?? 0;
+  const isReady = dashboard?.profile?.isReadyToApply ?? profile?.isReadyToApply ?? false;
+  const suggested = dashboard?.suggestedListings ?? [];
+  const unread = unreadCount ?? dashboard?.notifications?.unreadCount ?? 0;
+  const checklist = metrics?.profileChecklist ?? deriveChecklist(profile);
+  const weeklySpark = metrics?.activity?.slice(-8).map((w) => w.applications);
+
+  const today = new Date(now).toLocaleDateString("en-GB", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  });
 
   return (
-    <div className="space-y-8">
-      {/* Welcome Hero Banner */}
-      <div
-        className="relative overflow-hidden rounded-3xl border border-slate-800 shadow-2xl bg-cover bg-center bg-no-repeat"
-        style={{ backgroundImage: "url('/dashboard-hero-bg.jpg')" }}
-      >
-        {/* Dark Overlay with Gradient */}
-        <div className="absolute inset-0 bg-gradient-to-r from-[#0B1120]/95 via-[#0B1120]/80 to-[#0B1120]/60 backdrop-blur-[1px]" />
-
-        {/* Ambient Glowing Light Accent */}
-        <div className="absolute -top-24 -right-24 w-96 h-96 bg-[#F3A712]/15 blur-[120px] rounded-full pointer-events-none" />
-
-        <div className="relative z-10 p-8 lg:p-14 flex flex-col justify-between min-h-[280px]">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-8">
-            <div className="space-y-4 max-w-2xl">
-              <div className="flex items-center gap-3">
-                <span className="px-3.5 py-1 rounded-full bg-amber-500/20 border border-amber-500/40 text-[#F3A712] text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 shadow-sm">
-                  <Sparkles className="w-3.5 h-3.5" />
-                  SIWES Portal
-                </span>
-                {isReady ? (
-                  <span className="px-3.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 text-xs font-bold flex items-center gap-1.5 shadow-sm">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    Ready to Apply
-                  </span>
-                ) : (
-                  <span className="px-3.5 py-1 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs font-bold flex items-center gap-1.5 shadow-sm">
-                    <AlertCircle className="w-3.5 h-3.5" />
-                    Profile Incomplete
-                  </span>
-                )}
-              </div>
-              <h1 className="text-3xl lg:text-5xl font-extrabold text-white tracking-tight leading-tight">
-                Welcome back, <span className="text-[#F0CEA0]">{displayName}</span>! 👋
-              </h1>
-              <p className="text-sm lg:text-base text-slate-300 max-w-xl leading-relaxed">
-                Track your SIWES placements, discover verified industrial training opportunities, and manage your applications seamlessly.
-              </p>
-            </div>
-
-            {/* Quick Actions */}
-            <div className="flex flex-wrap items-center gap-3.5 shrink-0">
-              <Link
-                href="/dashboard/listings"
-                className="bg-[#F3A712] hover:bg-[#F3A712]/90 text-[#0B1120] font-bold text-xs uppercase tracking-wider px-6 py-3.5 rounded-xl transition-all shadow-[2px_2px_0px_0px_#FFFFFF] hover:-translate-y-0.5 flex items-center gap-2"
-              >
-                <Briefcase className="w-4 h-4" />
-                <span>Explore Listings</span>
+    <div className="flex min-w-0 flex-col gap-6">
+      <PageHeader
+        eyebrow={<span suppressHydrationWarning>{today}</span>}
+        title={<span suppressHydrationWarning>{`${greeting(now)}, ${displayName}`}</span>}
+        description="Here's where your SIWES search stands today: your profile, applications and the openings worth a look."
+        actions={
+          <>
+            <Button asChild>
+              <Link href="/dashboard/listings">
+                <Search />
+                Find internships
               </Link>
-              <Link
-                href="/dashboard/submissions"
-                className="bg-slate-800/90 hover:bg-slate-700/90 text-white font-semibold text-xs px-5 py-3.5 rounded-xl border border-slate-700 backdrop-blur-sm transition-colors flex items-center gap-2"
-              >
-                <Send className="w-4 h-4 text-[#F0CEA0]" />
-                <span>Submit Lead</span>
+            </Button>
+            <Button variant="outline" asChild>
+              <Link href="/dashboard/submissions">
+                <Send />
+                Submit a lead
               </Link>
-            </div>
-          </div>
+            </Button>
+          </>
+        }
+      />
 
-          {/* Profile Completeness Bar */}
-          <div className="mt-10 pt-8 border-t border-slate-700/60 flex flex-col md:flex-row md:items-center justify-between gap-6">
-            <div className="flex-1 max-w-2xl">
-              <ProgressBar
-                value={completion}
-                label="Profile & CV Completeness"
-                size="md"
-              />
-            </div>
-            {!isReady && (
-              <Link
-                href="/dashboard/profile"
-                className="text-xs font-bold text-[#F3A712] hover:text-[#F0CEA0] flex items-center gap-1.5 shrink-0 transition-colors"
-              >
-                <span>Complete required fields (Institution, Matric No, CV)</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
-            )}
-          </div>
-        </div>
+      {/* Top band: countdown · profile strength · checklist */}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <SiwesCountdown profile={profile} loading={profileLoading} now={now} />
+        <ProfileStrength completion={completion} ready={isReady} loading={isLoading} />
+        <ProfileChecklist
+          items={checklist}
+          loading={profileLoading && !metrics}
+          className="md:col-span-2 xl:col-span-1"
+        />
       </div>
 
-      {/* Metrics Row */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+      <StatGrid>
         <StatCard
-          title="Active Applications"
+          index={0}
+          featured
+          title="Active applications"
           value={dashboard?.applications?.active ?? 0}
-          subtitle="Max limit: 2 concurrent"
-          icon={<CheckSquare className="w-5 h-5" />}
-          accentColor="amber"
-          trend={{ value: "2 Limit Cap", isPositive: true }}
+          subtitle="Up to 2 at a time"
+          icon={<CheckSquare />}
         />
         <StatCard
-          title="Total Submitted"
+          index={1}
+          title="Total applications"
           value={dashboard?.applications?.total ?? 0}
-          subtitle="Lifetime applications"
-          icon={<FileCheck className="w-5 h-5" />}
+          subtitle="Since you joined"
+          icon={<FileCheck />}
           accentColor="blue"
+          spark={weeklySpark}
         />
         <StatCard
-          title="Profile Score"
-          value={`${completion}%`}
-          subtitle={isReady ? "Ready for verification" : "Action required"}
-          icon={isReady ? <BadgeCheck className="w-5 h-5" /> : <GraduationCap className="w-5 h-5" />}
-          accentColor={isReady ? "emerald" : "rose"}
-        />
-        <StatCard
-          title="Suggested Matches"
-          value={dashboard?.suggestedListings?.length ?? 0}
-          subtitle="Tailored to your skills"
-          icon={<Briefcase className="w-5 h-5" />}
+          index={2}
+          title="Matching listings"
+          value={metrics?.matchingListings ?? "—"}
+          subtitle={metrics ? "Fit your skills and dates" : "Coming soon"}
+          icon={<Sparkles />}
           accentColor="purple"
         />
+        <StatCard
+          index={3}
+          title="Unread notifications"
+          value={unread}
+          subtitle={unread > 0 ? "Waiting for you" : "All caught up"}
+          icon={<Bell />}
+          accentColor="amber"
+        />
+      </StatGrid>
+
+      {/* Applications + weekly activity */}
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-5">
+        <ApplicationsBreakdown
+          byStatus={breakdown.byStatus}
+          total={breakdown.total}
+          loading={breakdown.isLoading}
+          responseRate={metrics?.responseRate}
+          className="xl:col-span-2"
+        />
+        <WeeklyActivity activity={metrics?.activity} loading={metricsLoading} className="xl:col-span-3" />
       </div>
 
-      {/* Suggested Listings Section */}
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h3 className="text-xl font-bold text-white tracking-tight">Suggested For You</h3>
-            <p className="text-xs text-slate-400">Curated opportunities matching your faculty and skills</p>
+      {/* Suggested listings */}
+      <section className="flex flex-col gap-4">
+        <div className="flex items-end justify-between gap-4">
+          <div className="min-w-0">
+            <h2 className="type-h3 text-fg-heading">Suggested for you</h2>
+            <p className="mt-1 type-body-sm text-fg-caption">
+              Curated opportunities matching your faculty and skills.
+            </p>
           </div>
-          <Link
-            href="/dashboard/listings"
-            className="text-xs font-bold text-amber-400 hover:text-amber-300 flex items-center gap-1 transition-colors"
-          >
-            <span>View all listings</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
+          <Button variant="link" asChild className="shrink-0">
+            <Link href="/dashboard/listings">
+              View all
+              <ArrowRight />
+            </Link>
+          </Button>
         </div>
 
         {isLoading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
             {Array.from({ length: 3 }).map((_, i) => (
-              <div key={i} className="h-52 bg-[#131B2E] border border-slate-800 rounded-2xl animate-pulse p-6" />
+              <ListingCardSkeleton key={i} />
             ))}
           </div>
-        ) : (dashboard?.suggestedListings?.length ?? 0) === 0 ? (
-          <div className="bg-[#131B2E] border border-slate-800 rounded-2xl p-8 text-center">
-            <p className="text-sm font-semibold text-white mb-1">No suggested listings right now</p>
-            <p className="text-xs text-slate-400 mb-4">Explore all open SIWES internship placements in the directory</p>
-            <Link
-              href="/dashboard/listings"
-              className="inline-flex items-center gap-2 bg-[#F3A712] text-[#0B1120] font-bold text-xs px-4 py-2 rounded-xl"
-            >
-              Browse All Placements
-            </Link>
-          </div>
+        ) : suggested.length === 0 ? (
+          <Card className="shadow-none">
+            <EmptyState
+              icon={<Briefcase />}
+              title="No suggested listings right now"
+              description="Explore all open SIWES internship placements in the directory."
+              action={
+                <Button size="sm" className="mt-5" asChild>
+                  <Link href="/dashboard/listings">Browse all placements</Link>
+                </Button>
+              }
+            />
+          </Card>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {dashboard?.suggestedListings.map((listing) => {
-              const companyName =
-                typeof listing.companyId === "object"
-                  ? listing.companyId.name
-                  : "Partner Company";
-              const companyLogo =
-                typeof listing.companyId === "object"
-                  ? listing.companyId.logo
-                  : undefined;
-
-              return (
-                <motion.div
-                  key={listing._id}
-                  whileHover={{ y: -3 }}
-                  className="bg-[#131B2E] border border-slate-800 hover:border-slate-700 rounded-2xl p-5 flex flex-col justify-between shadow-lg transition-all"
-                >
-                  <div className="space-y-3">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center text-[#F3A712] overflow-hidden shrink-0">
-                          {companyLogo ? (
-                            <img src={companyLogo} alt={companyName} className="w-full h-full object-cover" />
-                          ) : (
-                            <Building2 className="w-5 h-5" />
-                          )}
-                        </div>
-                        <div>
-                          <h4 className="text-sm font-bold text-white line-clamp-1">{listing.title}</h4>
-                          <p className="text-xs text-slate-400 line-clamp-1">{companyName}</p>
-                        </div>
-                      </div>
-                      <StatusBadge status={listing.status} size="sm" />
-                    </div>
-
-                    <p className="text-xs text-slate-300 line-clamp-2 leading-relaxed">
-                      {listing.description}
-                    </p>
-
-                    {/* Metadata tags */}
-                    <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] text-slate-400">
-                      {listing.workMode && (
-                        <span className="px-2 py-0.5 rounded-md bg-slate-800 border border-slate-700 capitalize">
-                          {listing.workMode}
-                        </span>
-                      )}
-                      {listing.locations && listing.locations[0] && (
-                        <span className="flex items-center gap-1">
-                          <MapPin className="w-3 h-3 text-[#F3A712]" />
-                          <span>{listing.locations[0]}</span>
-                        </span>
-                      )}
-                      {listing.applicationDeadline && (
-                        <span className="flex items-center gap-1 ml-auto text-slate-400">
-                          <Clock className="w-3 h-3" />
-                          <span>{new Date(listing.applicationDeadline).toLocaleDateString()}</span>
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="pt-4 mt-4 border-t border-slate-800/80 flex items-center justify-between gap-2">
-                    <Link
-                      href={`/dashboard/listings`}
-                      className="text-xs font-semibold text-slate-400 hover:text-white transition-colors"
-                    >
-                      View Details
-                    </Link>
-                    <button
-                      onClick={() => handleApply(listing)}
-                      disabled={isApplying}
-                      className="bg-[#F3A712] hover:bg-[#F3A712]/90 text-[#0B1120] font-bold text-xs py-2 px-4 rounded-xl transition-all shadow-sm flex items-center gap-1.5 disabled:opacity-50"
-                    >
-                      {isApplying && selectedListing?._id === listing._id ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : null}
-                      <span>1-Click Apply</span>
-                    </button>
-                  </div>
-                </motion.div>
-              );
-            })}
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {suggested.map((listing) => (
+              <ListingCard
+                key={listing._id}
+                listing={listing}
+                viewHref="/dashboard/listings"
+                onApply={() => handleApply(listing)}
+                applyDisabled={isApplying}
+                applying={isApplying && selectedListing?._id === listing._id}
+              />
+            ))}
           </div>
         )}
+      </section>
+
+      {/* Closing soon + notifications */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <ClosingSoon listings={suggested} loading={isLoading} now={now} />
+        <LatestNotifications
+          items={notifications?.items ?? []}
+          unread={unread}
+          loading={notificationsLoading}
+          now={now}
+        />
       </div>
 
-      {/* Success Modal */}
       <SuccessModal
         isOpen={successModalOpen}
         onClose={() => setSuccessModalOpen(false)}
@@ -317,7 +252,6 @@ export default function StudentDashboardPage() {
         }}
       />
 
-      {/* Failure Modal */}
       <FailureModal
         isOpen={failureModalData.isOpen}
         onClose={() => setFailureModalData((prev) => ({ ...prev, isOpen: false }))}

@@ -1,5 +1,5 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from "axios";
-import { CsrfResponse } from "../types/auth";
+import { ApiErrorResponse, CsrfResponse } from "../types/auth";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
 
@@ -67,7 +67,7 @@ axiosInstance.interceptors.response.use(
     // Handle CSRF_INVALID (403)
     if (
       error.response?.status === 403 &&
-      (error.response.data as any)?.error?.code === "CSRF_INVALID" &&
+      (error.response.data as Partial<ApiErrorResponse> | undefined)?.error?.code === "CSRF_INVALID" &&
       !originalRequest._retry
     ) {
       originalRequest._retry = true;

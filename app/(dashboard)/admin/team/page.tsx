@@ -1,33 +1,44 @@
 "use client";
 
 import React, { useState } from "react";
-import {
-  UserPlus,
-  Mail,
-  Shield,
-  Clock,
-  RotateCcw,
-  Trash2,
-  CheckCircle2,
-  Loader2,
-  AlertCircle,
-} from "lucide-react";
+import { Mail, RotateCcw, Shield, Trash2, UserPlus } from "lucide-react";
+import toast from "react-hot-toast";
 import {
   useAdminInvitations,
   useCreateInvitation,
   useResendInvitation,
   useRevokeInvitation,
-} from "../../../hooks/useAdmin";
-import { useAuthStore } from "../../../stores/authStore";
-import { StatusBadge } from "../../../components/ui/StatusBadge";
-import { DataTable, Column } from "../../../components/ui/DataTable";
-import { Modal } from "../../../components/ui/Modal";
-import { ConfirmModal } from "../../../components/ui/ConfirmModal";
-import { Input } from "../../../components/ui/Input";
-import { Select } from "../../../components/ui/Select";
-import { Tabs } from "../../../components/ui/Tabs";
-import { AdminInvitation } from "../../../types/admin";
-import toast from "react-hot-toast";
+} from "@/app/hooks/useAdmin";
+import { useAuthStore } from "@/app/stores/authStore";
+import type { AdminInvitation } from "@/app/types/admin";
+import { PageHeader } from "@/app/components/page-header";
+import { DataTable, type Column } from "@/app/components/data-table";
+import { Modal } from "@/app/components/modal";
+import { ConfirmModal } from "@/app/components/action-dialogs";
+import { EmptyState } from "@/app/components/empty-state";
+import { StatusPill } from "@/app/components/status-pill";
+import { Button } from "@/app/components/ui/button";
+import { Card } from "@/app/components/ui/card";
+import { Field } from "@/app/components/ui/field";
+import { Input } from "@/app/components/ui/input";
+import { Select } from "@/app/components/ui/select";
+import { Tabs } from "@/app/components/ui/tabs";
+import { InvitationStatus } from "@/app/features/admin/part-b/invitation-status";
+import { getApiError } from "@/app/lib/api-error";
+import { formatDate, timeAgo } from "@/app/lib/format";
+
+const tabs = [
+  { id: "all", label: "All invitations" },
+  { id: "pending", label: "Pending" },
+  { id: "accepted", label: "Accepted" },
+  { id: "expired", label: "Expired" },
+  { id: "revoked", label: "Revoked" },
+];
+
+const roleOptions = [
+  { value: "admin", label: "Admin (standard reviewer & listing manager)" },
+  { value: "super_admin", label: "Super admin (full governance & invitations)" },
+];
 
 export default function AdminTeamPage() {
   const { user } = useAuthStore();
@@ -39,6 +50,7 @@ export default function AdminTeamPage() {
   const [inviteModalOpen, setInviteModalOpen] = useState(false);
   const [revokeConfirmOpen, setRevokeConfirmOpen] = useState(false);
   const [selectedInvite, setSelectedInvite] = useState<AdminInvitation | null>(null);
+  const [resendingId, setResendingId] = useState<string | null>(null);
 
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<"admin" | "super_admin">("admin");
@@ -67,18 +79,19 @@ export default function AdminTeamPage() {
       setEmail("");
       setRole("admin");
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message;
-      toast.error(msg || "Failed to send invitation");
+      toast.error(getApiError(err)?.message || "Failed to send invitation");
     }
   };
 
   const handleResend = async (id: string) => {
+    setResendingId(id);
     try {
       await resendInvite(id);
       toast.success("Invitation resent with fresh 72-hour token");
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message;
-      toast.error(msg || "Failed to resend invitation");
+      toast.error(getApiError(err)?.message || "Failed to resend invitation");
+    } finally {
+      setResendingId(null);
     }
   };
 
@@ -90,193 +103,185 @@ export default function AdminTeamPage() {
       setRevokeConfirmOpen(false);
       setSelectedInvite(null);
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message;
-      toast.error(msg || "Failed to revoke invitation");
+      toast.error(getApiError(err)?.message || "Failed to revoke invitation");
     }
   };
-
-  const tabs = [
-    { id: "all", label: "All Invitations" },
-    { id: "pending", label: "Pending" },
-    { id: "accepted", label: "Accepted" },
-    { id: "expired", label: "Expired" },
-    { id: "revoked", label: "Revoked" },
-  ];
 
   const items = invitationsData?.items || [];
   const pagination = invitationsData?.pagination;
 
+  const expiry = (inv: AdminInvitation) => {
+    if (!inv.expiresAt) return "72h token";
+    if (inv.status !== "pending") return formatDate(inv.expiresAt);
+    const past = new Date(inv.expiresAt).getTime() < Date.now();
+    return `${past ? "Expired" : "Expires"} ${timeAgo(inv.expiresAt)}`;
+  };
+
+  const actions = (inv: AdminInvitation) =>
+    inv.status === "pending" ? (
+      <div className="flex items-center justify-end gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => handleResend(inv._id)}
+          disabled={isResending}
+          loading={resendingId === inv._id}
+        >
+          {resendingId !== inv._id && <RotateCcw />} Resend
+        </Button>
+        <Button
+          variant="destructive-soft"
+          size="sm"
+          onClick={() => {
+            setSelectedInvite(inv);
+            setRevokeConfirmOpen(true);
+          }}
+        >
+          <Trash2 /> Revoke
+        </Button>
+      </div>
+    ) : null;
+
+  const invitee = (inv: AdminInvitation) => (
+    <div className="flex min-w-0 items-center gap-3">
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-50 text-brand ring-1 ring-line">
+        <Mail className="size-4" />
+      </span>
+      <div className="min-w-0">
+        <p className="truncate type-body-sm-semibold text-fg-heading">{inv.email}</p>
+        <p className="truncate type-caption text-fg-caption">Invited {formatDate(inv.createdAt)}</p>
+      </div>
+    </div>
+  );
+
   const columns: Column<AdminInvitation>[] = [
-    {
-      key: "email",
-      header: "Invited Email",
-      render: (inv) => (
-        <div className="flex items-center gap-2.5">
-          <Mail className="w-4 h-4 text-[#F3A712]" />
-          <span className="font-bold text-white text-xs lg:text-sm">{inv.email}</span>
-        </div>
-      ),
-    },
-    {
-      key: "role",
-      header: "Role Level",
-      render: (inv) => <StatusBadge status={inv.role} size="sm" />,
-    },
-    {
-      key: "status",
-      header: "Invitation Status",
-      render: (inv) => <StatusBadge status={inv.status} size="sm" />,
-    },
+    { key: "email", header: "Invitee", render: invitee },
+    { key: "role", header: "Role", render: (inv) => <StatusPill status={inv.role} /> },
+    { key: "status", header: "Status", render: (inv) => <InvitationStatus status={inv.status} /> },
     {
       key: "expiresAt",
-      header: "Expires At",
+      header: "Expiry",
       render: (inv) => (
-        <span className="text-xs text-slate-400">
-          {inv.expiresAt ? new Date(inv.expiresAt).toLocaleDateString() : "72h token"}
+        <span
+          className="type-body-sm text-fg-caption"
+          title={inv.expiresAt ? new Date(inv.expiresAt).toLocaleString() : undefined}
+        >
+          {expiry(inv)}
         </span>
       ),
     },
-    {
-      key: "actions",
-      header: "Actions",
-      align: "right",
-      render: (inv) => (
-        <div className="flex items-center justify-end gap-2">
-          {inv.status === "pending" && (
-            <>
-              <button
-                onClick={() => handleResend(inv._id)}
-                disabled={isResending}
-                className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-amber-400 border border-slate-700 rounded-lg text-xs font-semibold transition-colors disabled:opacity-50"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Resend</span>
-              </button>
-              <button
-                onClick={() => {
-                  setSelectedInvite(inv);
-                  setRevokeConfirmOpen(true);
-                }}
-                className="inline-flex items-center gap-1 px-2.5 py-1 bg-rose-950/40 hover:bg-rose-900/60 text-rose-400 border border-rose-900/60 rounded-lg text-xs font-semibold transition-colors"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Revoke</span>
-              </button>
-            </>
-          )}
-        </div>
-      ),
-    },
+    { key: "actions", header: <span className="sr-only">Actions</span>, align: "right", render: actions },
   ];
 
   if (!isSuperAdmin) {
     return (
-      <div className="bg-[#131B2E] border border-slate-800 rounded-3xl p-12 text-center max-w-md mx-auto">
-        <Shield className="w-12 h-12 text-amber-400 mx-auto mb-4" />
-        <h3 className="text-lg font-bold text-white mb-1">Super Admin Authorization Required</h3>
-        <p className="text-xs text-slate-400">
-          Only Super Administrators have permissions to issue admin invitations and manage team roles.
-        </p>
+      <div className="flex flex-col gap-6">
+        <PageHeader eyebrow="Admin" title="Admin team" />
+        <Card className="mx-auto w-full max-w-md">
+          <EmptyState
+            icon={<Shield />}
+            title="Super admin authorization required"
+            description="Only super administrators have permissions to issue admin invitations and manage team roles."
+          />
+        </Card>
       </div>
     );
   }
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl lg:text-3xl font-extrabold text-white tracking-tight">
-            Admin Team & Access Invitations
-          </h1>
-          <p className="text-xs lg:text-sm text-slate-400 mt-1">
-            Invite new administrators, assign elevated roles, and monitor active invitation tokens.
-          </p>
-        </div>
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        eyebrow="Admin"
+        title="Admin team"
+        description="Invite new administrators, assign elevated roles, and monitor active invitation tokens."
+        actions={
+          <Button onClick={() => setInviteModalOpen(true)}>
+            <UserPlus /> Invite admin
+          </Button>
+        }
+      />
 
-        <button
-          onClick={() => setInviteModalOpen(true)}
-          className="self-start sm:self-auto bg-[#F3A712] hover:bg-[#F3A712]/90 text-[#0B1120] font-bold text-xs uppercase tracking-wider py-3 px-5 rounded-xl shadow-[2px_2px_0px_0px_#FFFFFF] flex items-center gap-2 transition-all"
-        >
-          <UserPlus className="w-4 h-4" />
-          <span>Invite Admin</span>
-        </button>
-      </div>
-
-      {/* Tabs Filter */}
-      <div className="bg-[#131B2E] border border-slate-800 rounded-2xl p-4 shadow-lg">
-        <Tabs
-          tabs={tabs}
-          activeTab={activeTab}
-          onChange={(tab) => {
-            setActiveTab(tab);
-            setPage(1);
-          }}
-        />
-      </div>
-
-      {/* Invitations Table */}
       <DataTable
         columns={columns}
         data={items}
         keyExtractor={(item) => item._id}
         isLoading={isLoading}
+        emptyIcon={<Mail />}
         emptyTitle="No invitations found"
         emptyDescription="Send an invitation to onboard a new team member."
         pagination={pagination}
         onPageChange={(p) => setPage(p)}
+        toolbar={
+          <Tabs
+            tabs={tabs}
+            activeTab={activeTab}
+            onChange={(tab) => {
+              setActiveTab(tab);
+              setPage(1);
+            }}
+          />
+        }
+        renderMobileCard={(inv) => (
+          <div className="flex flex-col gap-3">
+            {invitee(inv)}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <StatusPill status={inv.role} />
+              <InvitationStatus status={inv.status} />
+              <span className="type-caption text-fg-caption">{expiry(inv)}</span>
+            </div>
+            {inv.status === "pending" && <div className="border-t border-line pt-3">{actions(inv)}</div>}
+          </div>
+        )}
       />
 
-      {/* Invite Modal */}
       <Modal
         isOpen={inviteModalOpen}
         onClose={() => setInviteModalOpen(false)}
         maxWidth="md"
-        title="Invite Administrator"
-        description="Recipient will receive an activation email with a 72-hour token to setup their account."
-      >
-        <form onSubmit={handleInviteSubmit} className="space-y-4">
-          <Input
-            label="Recipient Email Address"
-            type="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="admin@internstack.com.ng"
-            icon={<Mail className="w-4 h-4" />}
-          />
-
-          <Select
-            label="Administrative Role"
-            value={role}
-            onChange={(e) => setRole(e.target.value as any)}
-            options={[
-              { value: "admin", label: "Admin (Standard Reviewer & Listing Manager)" },
-              { value: "super_admin", label: "Super Admin (Full Governance & Invitations)" },
-            ]}
-          />
-
-          <div className="pt-3 border-t border-slate-800 flex items-center justify-end gap-3">
-            <button
-              type="button"
-              onClick={() => setInviteModalOpen(false)}
-              className="px-4 py-2 rounded-xl border border-slate-700 text-slate-300 text-xs font-semibold"
-            >
+        title="Invite administrator"
+        description="The recipient gets an activation email with a 72-hour token to set up their account."
+        footer={
+          <>
+            <Button variant="outline" type="button" onClick={() => setInviteModalOpen(false)}>
               Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={isInviting}
-              className="bg-[#F3A712] hover:bg-[#F3A712]/90 text-[#0B1120] font-bold text-xs py-2.5 px-5 rounded-xl shadow-[2px_2px_0px_0px_#FFFFFF] flex items-center gap-2 disabled:opacity-50"
-            >
-              {isInviting ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserPlus className="w-4 h-4" />}
-              <span>Send Invitation</span>
-            </button>
-          </div>
+            </Button>
+            <Button type="submit" form="invite-admin-form" loading={isInviting}>
+              {!isInviting && <UserPlus />} Send invitation
+            </Button>
+          </>
+        }
+      >
+        <form id="invite-admin-form" onSubmit={handleInviteSubmit} className="flex flex-col gap-4">
+          <Field label="Recipient email address" htmlFor="invite-email" required>
+            <Input
+              id="invite-email"
+              type="email"
+              required
+              icon={<Mail />}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="admin@internstack.com.ng"
+            />
+          </Field>
+          <Field
+            label="Administrative role"
+            htmlFor="invite-role"
+            hint={
+              role === "super_admin"
+                ? "Super admins can invite and revoke other admins and deactivate accounts."
+                : "Admins review submissions, manage listings and handle applications."
+            }
+          >
+            <Select
+              id="invite-role"
+              value={role}
+              onChange={(e) => setRole(e.target.value as "admin" | "super_admin")}
+              options={roleOptions}
+            />
+          </Field>
         </form>
       </Modal>
 
-      {/* Revoke Confirm Modal */}
       <ConfirmModal
         isOpen={revokeConfirmOpen}
         onClose={() => {
@@ -284,9 +289,9 @@ export default function AdminTeamPage() {
           setSelectedInvite(null);
         }}
         onConfirm={handleRevokeConfirm}
-        title="Revoke Admin Invitation?"
+        title="Revoke admin invitation?"
         description={`Are you sure you want to invalidate the invitation sent to ${selectedInvite?.email}? The invite link will become unusable immediately.`}
-        confirmLabel="Revoke Invite"
+        confirmLabel="Revoke invite"
         variant="danger"
         isLoading={isRevoking}
       />

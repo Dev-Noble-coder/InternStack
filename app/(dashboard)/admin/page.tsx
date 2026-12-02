@@ -1,261 +1,174 @@
 "use client";
 
-import React from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
+import { ArrowRight, Award, Briefcase, CheckSquare, Inbox, Users } from "lucide-react";
+import { useAdminAuditLogs, useAdminDashboard } from "@/app/hooks/useAdmin";
 import {
-  Users,
-  Briefcase,
-  Building2,
-  CheckSquare,
-  Sparkles,
-  Inbox,
-  ArrowRight,
-  TrendingUp,
-  ShieldCheck,
-  Award,
-  Clock,
-} from "lucide-react";
-import { useAdminDashboard } from "../../hooks/useAdmin";
-import { StatCard } from "../../components/ui/StatCard";
-import { StatusBadge } from "../../components/ui/StatusBadge";
-import { DataTable, Column } from "../../components/ui/DataTable";
-import { User } from "../../types/auth";
-import { Application } from "../../types/student";
+  useAdminExpiringListings,
+  useAdminOverviewMetrics,
+  useAdminPipeline,
+  useAdminReviewSpeed,
+  useAdminTopCompanies,
+} from "@/app/hooks/useMetrics";
+import { PageHeader } from "@/app/components/page-header";
+import { StatCard, StatGrid } from "@/app/components/stat-card";
+import { Button } from "@/app/components/ui/button";
+import { Tabs } from "@/app/components/ui/tabs";
+import type { MetricsRange } from "@/app/types/metrics";
+import { RANGES, RANGE_LABEL, percent, trendOf } from "@/app/features/admin/overview/metrics";
+import { ApplicationsChartCard, PlacementRateCard } from "@/app/features/admin/overview/chart-cards";
+import {
+  PipelineFunnelCard,
+  ReviewSpeedCard,
+  SubmissionQueueCard,
+} from "@/app/features/admin/overview/pipeline-cards";
+import {
+  ActivityCard,
+  ClosingSoonCard,
+  RecentApplicationsCard,
+  RecentSignupsCard,
+  TopCompaniesCard,
+} from "@/app/features/admin/overview/feed-cards";
 
 export default function AdminDashboardPage() {
+  const [range, setRange] = useState<MetricsRange>("30d");
+
   const { data: dashboard, isLoading } = useAdminDashboard();
+  const overview = useAdminOverviewMetrics(range);
+  const pipeline = useAdminPipeline(range);
+  const speed = useAdminReviewSpeed(range);
+  const topCompanies = useAdminTopCompanies(range);
+  const expiring = useAdminExpiringListings(7);
+  const audit = useAdminAuditLogs({ limit: 8 });
 
   const stats = dashboard?.stats;
   const recentUsers = dashboard?.recentUsers || [];
   const recentApplications = dashboard?.recentApplications || [];
   const pendingSubmissions = dashboard?.pendingSubmissions ?? 0;
 
-  const userColumns: Column<User>[] = [
-    {
-      key: "name",
-      header: "User",
-      render: (u) => (
-        <div className="space-y-0.5">
-          <p className="font-bold text-white">
-            {u.firstName} {u.lastName}
-          </p>
-          <p className="text-xs text-slate-400">{u.email}</p>
-        </div>
-      ),
-    },
-    {
-      key: "role",
-      header: "Role",
-      render: (u) => <StatusBadge status={u.role} size="sm" />,
-    },
-    {
-      key: "status",
-      header: "Account Status",
-      render: (u) => <StatusBadge status={u.status} size="sm" />,
-    },
-    {
-      key: "createdAt",
-      header: "Registered",
-      render: (u) => (
-        <span className="text-xs text-slate-400">
-          {new Date(u.createdAt).toLocaleDateString()}
-        </span>
-      ),
-    },
-  ];
-
-  const appColumns: Column<Application>[] = [
-    {
-      key: "student",
-      header: "Student Applicant",
-      render: (a) => {
-        const student = typeof a.studentId === "object" ? a.studentId : null;
-        return (
-          <div className="space-y-0.5">
-            <p className="font-bold text-white">
-              {student ? `${student.firstName} ${student.lastName}` : "Student"}
-            </p>
-            <p className="text-xs text-slate-400">{student?.email || "—"}</p>
-          </div>
-        );
-      },
-    },
-    {
-      key: "listing",
-      header: "Applied Position",
-      render: (a) => {
-        const listing = typeof a.listingId === "object" ? a.listingId : null;
-        const company = typeof a.companyId === "object" ? a.companyId : null;
-        return (
-          <div className="space-y-0.5">
-            <p className="font-semibold text-white">{listing?.title || "Internship"}</p>
-            <p className="text-xs text-slate-400">{company?.name || "Company"}</p>
-          </div>
-        );
-      },
-    },
-    {
-      key: "status",
-      header: "Status",
-      render: (a) => <StatusBadge status={a.status} size="sm" />,
-    },
-    {
-      key: "appliedAt",
-      header: "Applied At",
-      render: (a) => (
-        <span className="text-xs text-slate-400">
-          {new Date(a.appliedAt || a.createdAt).toLocaleDateString()}
-        </span>
-      ),
-    },
-  ];
+  const totals = overview.data?.totals;
+  const apps = pipeline.data?.applications;
+  const allApplications = apps ? Object.values(apps).reduce((s, n) => s + n, 0) : 0;
+  const placementRate = apps ? percent(apps["placement confirmed"] ?? 0, allApplications) : null;
+  const liveListings = pipeline.data?.listings.published ?? stats?.totalListings;
 
   return (
-    <div className="space-y-8">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className="px-3 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/30 text-[#F3A712] text-xs font-bold uppercase tracking-wider flex items-center gap-1.5">
-              <ShieldCheck className="w-3.5 h-3.5" />
-              Administrative Command Center
-            </span>
-          </div>
-          <h1 className="text-2xl lg:text-3xl font-extrabold text-white tracking-tight">
-            Platform Overview & Analytics
-          </h1>
-          <p className="text-xs lg:text-sm text-slate-400 mt-1">
-            High-level metrics on students, employers, application vetting pipeline, and confirmed placements.
-          </p>
-        </div>
+    <div className="flex flex-col gap-4 sm:gap-5">
+      <PageHeader
+        eyebrow="Admin console"
+        title="Dashboard"
+        description="Students, listings, the vetting pipeline and confirmed placements at a glance."
+        actions={
+          <>
+            <Tabs tabs={RANGES} activeTab={range} onChange={(id) => setRange(id as MetricsRange)} />
+            <Button asChild>
+              <Link href="/admin/applications">
+                <CheckSquare /> Review applications
+              </Link>
+            </Button>
+          </>
+        }
+      />
 
-        <div className="flex items-center gap-3">
-          <Link
-            href="/admin/applications"
-            className="bg-[#F3A712] hover:bg-[#F3A712]/90 text-[#0B1120] font-bold text-xs uppercase tracking-wider py-2.5 px-4 rounded-xl shadow-[2px_2px_0px_0px_#FFFFFF] transition-all"
-          >
-            Review Applications Queue
-          </Link>
-        </div>
-      </div>
-
-      {/* Pending Submissions Alert Banner */}
       {pendingSubmissions > 0 && (
         <motion.div
-          initial={{ opacity: 0, y: 10 }}
+          initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
-          className="p-4 lg:p-5 bg-gradient-to-r from-amber-950/60 to-[#1E293B] border border-amber-500/40 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg"
+          transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+          className="flex items-center gap-3 rounded-2xl border border-amber-100 bg-amber-50 py-2.5 pr-2.5 pl-3.5"
         >
-          <div className="flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/40 text-[#F3A712] flex items-center justify-center shrink-0">
-              <Inbox className="w-5 h-5" />
-            </div>
-            <div>
-              <h4 className="text-sm font-bold text-white">
-                {pendingSubmissions} Community Internship Lead{pendingSubmissions > 1 ? "s" : ""} Awaiting Review
-              </h4>
-              <p className="text-xs text-slate-300 mt-0.5">
-                New scraped and student-submitted job leads are ready for approval into public listings.
-              </p>
-            </div>
-          </div>
-          <Link
-            href="/admin/submissions"
-            className="self-start sm:self-auto inline-flex items-center gap-2 bg-[#F3A712] text-[#0B1120] font-bold text-xs py-2 px-4 rounded-xl shrink-0"
-          >
-            <span>Review Queue</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
+          <Inbox className="size-4 shrink-0 text-amber-700" />
+          <p className="min-w-0 flex-1 type-body-sm text-fg-body">
+            <span className="type-body-sm-semibold text-fg-heading">
+              {pendingSubmissions} internship lead{pendingSubmissions > 1 ? "s" : ""}
+            </span>{" "}
+            awaiting review
+            <span className="hidden md:inline"> · scraped and student-submitted leads ready to approve into listings</span>
+          </p>
+          <Button variant="accent" size="sm" className="shrink-0" asChild>
+            <Link href="/admin/submissions">
+              Open queue <ArrowRight />
+            </Link>
+          </Button>
         </motion.div>
       )}
 
-      {/* Stats Cards Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+      <StatGrid>
         <StatCard
-          title="Total Students"
-          value={stats?.totalStudents ?? 0}
-          subtitle="Registered undergraduates"
-          icon={<Users className="w-5 h-5" />}
-          accentColor="blue"
-        />
-        <StatCard
-          title="Active Applications"
-          value={stats?.activeApplications ?? 0}
+          index={0}
+          featured
+          title="Active applications"
+          value={isLoading ? "—" : (stats?.activeApplications ?? 0).toLocaleString()}
           subtitle="Pending vetting & review"
-          icon={<CheckSquare className="w-5 h-5" />}
-          accentColor="amber"
+          icon={<CheckSquare />}
+          trend={trendOf(totals?.applications)}
+          spark={overview.data?.series.map((d) => d.applications)}
         />
         <StatCard
-          title="Confirmed Placements"
-          value={stats?.placementsConfirmed ?? 0}
-          subtitle="Successfully matched"
-          icon={<Award className="w-5 h-5" />}
-          accentColor="emerald"
+          index={1}
+          title="Students"
+          value={isLoading ? "—" : (stats?.totalStudents ?? 0).toLocaleString()}
+          subtitle={totals ? `${totals.signups.value.toLocaleString()} new, ${RANGE_LABEL[range]}` : "Registered undergraduates"}
+          icon={<Users />}
+          accentColor="blue"
+          trend={trendOf(totals?.signups)}
         />
         <StatCard
-          title="Published Listings"
-          value={stats?.totalListings ?? 0}
-          subtitle={`Across ${stats?.totalCompanies ?? 0} verified companies`}
-          icon={<Briefcase className="w-5 h-5" />}
+          index={2}
+          title="Live listings"
+          value={liveListings === undefined ? "—" : liveListings.toLocaleString()}
+          subtitle={`Across ${(stats?.totalCompanies ?? 0).toLocaleString()} verified companies`}
+          icon={<Briefcase />}
           accentColor="purple"
+          trend={trendOf(totals?.newListings)}
+        />
+        <StatCard
+          index={3}
+          title="Placements confirmed"
+          value={isLoading ? "—" : (stats?.placementsConfirmed ?? 0).toLocaleString()}
+          subtitle={placementRate === null ? "Successfully matched" : `${placementRate}% placement rate`}
+          icon={<Award />}
+          accentColor="emerald"
+          trend={trendOf(totals?.placements)}
+        />
+      </StatGrid>
+
+      <div className="grid gap-4 sm:gap-5 lg:grid-cols-3">
+        <ApplicationsChartCard range={range} overview={overview.data} isLoading={overview.isLoading} />
+        <PlacementRateCard pipeline={pipeline.data} isLoading={pipeline.isLoading} />
+      </div>
+
+      <div className="grid gap-4 sm:gap-5 md:grid-cols-2 xl:grid-cols-3">
+        <PipelineFunnelCard pipeline={pipeline.data} isLoading={pipeline.isLoading} />
+        <SubmissionQueueCard pipeline={pipeline.data} isLoading={pipeline.isLoading} />
+        <ReviewSpeedCard
+          speed={speed.data}
+          isLoading={speed.isLoading}
+          className="md:col-span-2 xl:col-span-1"
         />
       </div>
 
-      {/* Tables Section: Recent Applications & Recent Users */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        {/* Recent Applications Queue */}
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="text-lg font-bold text-white">Recent Applications</h3>
-              <p className="text-xs text-slate-400">Latest submissions in the placement pipeline</p>
-            </div>
-            <Link
-              href="/admin/applications"
-              className="text-xs font-bold text-amber-400 hover:text-amber-300 flex items-center gap-1"
-            >
-              <span>View all</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
-          </div>
-
-          <DataTable
-            columns={appColumns}
-            data={recentApplications}
-            keyExtractor={(a) => a._id}
-            isLoading={isLoading}
-            emptyTitle="No recent applications"
-            emptyDescription="New student applications will appear here."
-          />
-        </div>
-
-        {/* Recent Users Directory */}
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="text-lg font-bold text-white">Recent Registrations</h3>
-              <p className="text-xs text-slate-400">Newly joined students and staff</p>
-            </div>
-            <Link
-              href="/admin/users"
-              className="text-xs font-bold text-amber-400 hover:text-amber-300 flex items-center gap-1"
-            >
-              <span>View all</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
-          </div>
-
-          <DataTable
-            columns={userColumns}
-            data={recentUsers}
-            keyExtractor={(u) => u.id || u.email}
-            isLoading={isLoading}
-            emptyTitle="No recent users"
-            emptyDescription="New user signups will appear here."
-          />
+      <div className="grid gap-4 sm:gap-5 lg:grid-cols-2 xl:grid-cols-12">
+        <RecentApplicationsCard
+          applications={recentApplications}
+          isLoading={isLoading}
+          className="xl:col-span-5"
+        />
+        <ActivityCard
+          logs={audit.data?.items ?? []}
+          isLoading={audit.isLoading}
+          isError={audit.isError}
+          className="xl:col-span-4"
+        />
+        <div className="grid gap-4 sm:gap-5 lg:col-span-2 lg:grid-cols-2 xl:col-span-3 xl:grid-cols-1 xl:content-start">
+          <TopCompaniesCard companies={topCompanies.data} isLoading={topCompanies.isLoading} />
+          <ClosingSoonCard listings={expiring.data} isLoading={expiring.isLoading} />
         </div>
       </div>
+
+      <RecentSignupsCard users={recentUsers} isLoading={isLoading} />
     </div>
   );
 }

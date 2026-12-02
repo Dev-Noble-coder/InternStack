@@ -1,59 +1,46 @@
-import React, { forwardRef } from "react";
+import * as React from "react";
+import { cn } from "@/app/lib/utils";
 
-export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
-  label?: string;
-  error?: string;
-  helperText?: string;
+/** The shared look of every text control: input, textarea and select. 16px text on phones stops iOS zooming in on focus. */
+export const controlClass =
+  "w-full min-w-0 rounded-xl border border-input bg-card px-3.5 type-body text-fg-heading sm:type-body-sm shadow-[0_1px_2px_rgb(20_26_51/0.04)] outline-none transition-[border-color,box-shadow] placeholder:text-fg-caption hover:border-fg-caption/50 focus-visible:border-brand focus-visible:ring-4 focus-visible:ring-brand/10 disabled:cursor-not-allowed disabled:bg-surface-2 disabled:opacity-70 aria-invalid:border-error-500 aria-invalid:ring-error-500/10";
+
+type InputProps = React.ComponentProps<"input"> & {
+  /** An icon inside the field, on the left. */
   icon?: React.ReactNode;
-  rightIcon?: React.ReactNode;
+  /** Something inside the field on the right, e.g. a show-password button. */
+  trailing?: React.ReactNode;
+};
+
+function Input({ className, icon, trailing, type = "text", ...props }: InputProps) {
+  const input = (
+    <input
+      type={type}
+      data-slot="input"
+      className={cn(
+        controlClass,
+        "h-11 file:mr-3 file:border-0 file:bg-transparent file:type-body-sm-medium",
+        icon && "pl-10",
+        trailing && "pr-11",
+        className,
+      )}
+      {...props}
+    />
+  );
+  if (!icon && !trailing) return input;
+  return (
+    <div className="relative">
+      {icon && (
+        <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-fg-caption [&_svg]:size-4">
+          {icon}
+        </span>
+      )}
+      {input}
+      {trailing && (
+        <span className="absolute top-1/2 right-2 flex -translate-y-1/2 items-center">{trailing}</span>
+      )}
+    </div>
+  );
 }
 
-export const Input = forwardRef<HTMLInputElement, InputProps>(
-  ({ label, error, helperText, icon, rightIcon, className = "", id, ...props }, ref) => {
-    const inputId = id || (label ? label.toLowerCase().replace(/\s+/g, "-") : undefined);
-
-    return (
-      <div className="w-full flex flex-col gap-1.5">
-        {label && (
-          <label htmlFor={inputId} className="text-xs font-semibold text-slate-300">
-            {label}
-            {props.required && <span className="text-amber-400 ml-1">*</span>}
-          </label>
-        )}
-        <div className="relative flex items-center">
-          {icon && (
-            <div className="absolute left-3.5 text-slate-400 pointer-events-none flex items-center justify-center">
-              {icon}
-            </div>
-          )}
-          <input
-            id={inputId}
-            ref={ref}
-            className={`w-full bg-[#0F172A] border text-white text-sm rounded-xl px-3.5 py-2.5 transition-all outline-none placeholder:text-slate-500
-              ${icon ? "pl-10" : ""}
-              ${rightIcon ? "pr-10" : ""}
-              ${
-                error
-                  ? "border-rose-500 focus:border-rose-400 focus:ring-1 focus:ring-rose-400"
-                  : "border-slate-700/80 focus:border-[#F3A712] focus:ring-1 focus:ring-[#F3A712]/50 hover:border-slate-600"
-              }
-              ${className}`}
-            {...props}
-          />
-          {rightIcon && (
-            <div className="absolute right-3.5 text-slate-400 flex items-center justify-center">
-              {rightIcon}
-            </div>
-          )}
-        </div>
-        {error ? (
-          <p className="text-[11px] text-rose-400 font-medium">{error}</p>
-        ) : helperText ? (
-          <p className="text-[11px] text-slate-400">{helperText}</p>
-        ) : null}
-      </div>
-    );
-  }
-);
-
-Input.displayName = "Input";
+export { Input, type InputProps };

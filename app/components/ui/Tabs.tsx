@@ -1,54 +1,63 @@
 "use client";
 
-import React from "react";
+import * as React from "react";
 import { motion } from "framer-motion";
+import { cn } from "@/app/lib/utils";
 
-export interface TabItem {
-  id: string;
-  label: string;
-  count?: number;
-}
+export type TabItem = { id: string; label: string; count?: number };
 
-interface TabsProps {
-  tabs: TabItem[];
-  activeTab: string;
-  onChange: (tabId: string) => void;
-  className?: string;
-}
-
-export const Tabs: React.FC<TabsProps> = ({
+/**
+ * A segmented tab row with a sliding indicator. Controlled: pass `activeTab` and `onChange`.
+ * Scrolls sideways on narrow screens instead of wrapping.
+ */
+export function Tabs({
   tabs,
   activeTab,
   onChange,
-  className = "",
-}) => {
+  className,
+}: {
+  tabs: TabItem[];
+  activeTab: string;
+  onChange: (id: string) => void;
+  className?: string;
+}) {
+  const id = React.useId();
   return (
-    <div className={`flex items-center gap-1.5 p-1 bg-[#0F172A] border border-slate-800 rounded-xl overflow-x-auto scrollbar-none ${className}`}>
+    <div
+      role="tablist"
+      className={cn(
+        "no-scrollbar inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-xl bg-surface-2 p-1",
+        className,
+      )}
+    >
       {tabs.map((tab) => {
-        const isActive = activeTab === tab.id;
+        const active = tab.id === activeTab;
         return (
           <button
             key={tab.id}
+            role="tab"
+            type="button"
+            aria-selected={active}
             onClick={() => onChange(tab.id)}
-            className={`relative flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors duration-150 ${
-              isActive ? "text-white" : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/40"
-            }`}
+            className={cn(
+              "relative flex shrink-0 items-center gap-2 rounded-lg px-3.5 py-1.5 type-body-sm-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand/20",
+              active ? "text-fg-heading" : "text-fg-caption hover:text-fg-heading",
+            )}
           >
-            {isActive && (
-              <motion.div
-                layoutId="active-tab-pill"
-                className="absolute inset-0 bg-[#29335C] border border-slate-700/80 rounded-lg shadow-sm"
-                transition={{ type: "spring", stiffness: 400, damping: 30 }}
+            {active && (
+              <motion.span
+                layoutId={`tab-${id}`}
+                className="absolute inset-0 rounded-lg bg-card shadow-card ring-1 ring-line"
+                transition={{ type: "spring", bounce: 0.15, duration: 0.45 }}
               />
             )}
-            <span className="relative z-10">{tab.label}</span>
-            {typeof tab.count === "number" && (
+            <span className="relative">{tab.label}</span>
+            {tab.count !== undefined && (
               <span
-                className={`relative z-10 px-1.5 py-0.2 rounded-md text-[10px] font-bold ${
-                  isActive
-                    ? "bg-[#F3A712] text-[#0B1120]"
-                    : "bg-slate-800 text-slate-400"
-                }`}
+                className={cn(
+                  "relative min-w-5 rounded-full px-1.5 text-center type-caption-medium",
+                  active ? "bg-brand text-white" : "bg-divider/60 text-fg-body",
+                )}
               >
                 {tab.count}
               </span>
@@ -58,4 +67,4 @@ export const Tabs: React.FC<TabsProps> = ({
       })}
     </div>
   );
-};
+}

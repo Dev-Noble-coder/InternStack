@@ -1,18 +1,18 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { useRouter, usePathname } from "next/navigation";
-import { useAuthStore } from "../stores/authStore";
-import { DashboardSidebar } from "../components/dashboard/Sidebar";
-import { DashboardHeader } from "../components/dashboard/Header";
-import { Loader2, ShieldAlert, Layers } from "lucide-react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { ShieldAlert } from "lucide-react";
+import { useAuthStore } from "@/app/stores/authStore";
+import { DashboardSidebar } from "@/app/components/dashboard/sidebar";
+import { DashboardHeader } from "@/app/components/dashboard/header";
+import { isAdminRole } from "@/app/components/dashboard/nav";
+import { LogoMark } from "@/app/components/logo";
+import { Button } from "@/app/components/ui/button";
+import { Spinner } from "@/app/components/ui/spinner";
 
-export default function DashboardLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const { user, isAuthenticated, isInitializing } = useAuthStore();
   const router = useRouter();
@@ -24,61 +24,42 @@ export default function DashboardLayout({
     }
   }, [isAuthenticated, isInitializing, router]);
 
-  // Loading state
   if (isInitializing || !isAuthenticated) {
     return (
-      <div className="bg-[#0B1120] min-h-screen flex flex-col items-center justify-center text-white relative overflow-hidden">
-        <div className="w-16 h-16 rounded-2xl bg-[#131B2E] border border-slate-800 flex items-center justify-center text-[#F3A712] mb-6 shadow-2xl animate-pulse">
-          <Layers className="w-8 h-8" />
-        </div>
-        <div className="flex items-center gap-3 text-slate-300 font-semibold text-sm">
-          <Loader2 className="w-5 h-5 animate-spin text-[#F3A712]" />
-          <span>Initializing workspace...</span>
-        </div>
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-5 bg-background">
+        <LogoMark className="size-12 animate-pulse rounded-2xl" />
+        <p className="flex items-center gap-2 type-body-sm-medium text-fg-caption">
+          <Spinner className="text-brand" /> Loading your workspace…
+        </p>
       </div>
     );
   }
 
-  // Admin access gate for /admin routes
-  const isAdminRoute = pathname.startsWith("/admin");
-  const hasAdminRole = user?.role === "admin" || user?.role === "super_admin";
-
-  if (isAdminRoute && !hasAdminRole) {
+  if (pathname.startsWith("/admin") && !isAdminRole(user?.role)) {
     return (
-      <div className="bg-[#0B1120] min-h-screen flex flex-col items-center justify-center text-white p-6">
-        <div className="max-w-md w-full bg-[#131B2E] border border-slate-800 rounded-3xl p-8 text-center shadow-2xl">
-          <div className="w-16 h-16 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-400 flex items-center justify-center mx-auto mb-5">
-            <ShieldAlert className="w-8 h-8" />
-          </div>
-          <h2 className="text-2xl font-bold text-white mb-2">Access Restricted</h2>
-          <p className="text-sm text-slate-400 mb-6">
-            You do not have administrative privileges to access this area. Please return to the student portal.
+      <div className="flex min-h-dvh items-center justify-center bg-background p-4">
+        <div className="w-full max-w-md rounded-3xl border border-line bg-card p-8 text-center shadow-lift">
+          <span className="mx-auto mb-5 flex size-14 items-center justify-center rounded-2xl bg-error-100 text-error-500">
+            <ShieldAlert className="size-6" />
+          </span>
+          <h1 className="type-h2 text-fg-heading">Access restricted</h1>
+          <p className="mt-2 type-body-sm text-fg-body">
+            You don&apos;t have admin privileges for this area. Head back to your student portal.
           </p>
-          <Link
-            href="/dashboard"
-            className="inline-flex items-center justify-center bg-[#F3A712] text-[#0B1120] font-bold text-sm px-6 py-3 rounded-xl hover:bg-[#F3A712]/90 transition-all shadow-[2px_2px_0px_0px_#FFFFFF]"
-          >
-            Return to Student Dashboard
-          </Link>
+          <Button asChild className="mt-6">
+            <Link href="/dashboard">Back to my dashboard</Link>
+          </Button>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#0B1120] text-[#F1F5F9] flex flex-col lg:flex-row relative">
-      {/* Sidebar */}
+    <div className="flex min-h-dvh bg-background">
       <DashboardSidebar mobileOpen={mobileOpen} setMobileOpen={setMobileOpen} />
-
-      {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0">
-        {/* Header */}
+      <div className="flex min-w-0 flex-1 flex-col">
         <DashboardHeader setMobileOpen={setMobileOpen} />
-
-        {/* Page Content Container */}
-        <main className="flex-1 p-4 lg:p-8 w-full relative z-10">
-          {children}
-        </main>
+        <main className="mx-auto w-full max-w-[1600px] flex-1 px-4 pt-2 pb-10 sm:px-6 lg:px-8">{children}</main>
       </div>
     </div>
   );

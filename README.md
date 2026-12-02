@@ -17,7 +17,7 @@ This project is built using modern web technologies to ensure high performance a
 
 - **Framework:** [Next.js 16](https://nextjs.org/)
 - **Library:** [React 19](https://react.dev/)
-- **Styling:** [Tailwind CSS 4](https://tailwindcss.com/)
+- **Styling:** [Tailwind CSS 4](https://tailwindcss.com/) with a light token-based design system (see `DESIGN.md`), Radix primitives and `class-variance-authority`
 - **Animations:** [Framer Motion](https://www.framer.com/motion/)
 - **Icons:** [Lucide React](https://lucide.dev/)
 - **Language:** [TypeScript](https://www.typescriptlang.org/)
@@ -53,9 +53,14 @@ Ensure you have Node.js (v20+ recommended) and `npm` installed.
 
 ## 📂 Core Project Structure
 
-- `app/` - The main Next.js App Router structure.
-- `app/components/` - Key UI components including `NavBar`, `HeroSection`, `ProblemStatement`, `Solution`, and `Footer`.
-- `public/` - Static assets (e.g., logos, fonts).
+- `app/(main)`, `app/(auth)`, `app/(dashboard)` - route groups: marketing site, auth flows, student and admin dashboards.
+- `app/components/ui/` - design-system primitives (button, input, select, dialog, sheet, tabs, badge, card…).
+- `app/components/` - shared app blocks (data table, stat cards, status pill, modals, page header, logo) and `dashboard/` (sidebar, header, ⌘K search).
+- `app/features/` - page-specific pieces: `landing/` (sections + motion helpers), `auth/`, `student/`, `admin/`.
+- `app/services`, `app/hooks`, `app/types`, `app/stores` - API calls, React Query hooks, types, Zustand auth store.
+- `app/lib/` - axios client, `cn()`, API-error and date helpers.
+
+Styling rules (colours, `type-*` text roles, components, motion) are in [`DESIGN.md`](DESIGN.md).
 
 ## 🤝 Contributing
 
