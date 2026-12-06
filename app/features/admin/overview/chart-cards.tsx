@@ -1,12 +1,12 @@
 "use client";
 
-import { ArrowDownRight, ArrowUpRight } from "lucide-react";
+import { AlertTriangle, ArrowDownRight, ArrowUpRight } from "lucide-react";
 import { AwaitingData, ColumnChart, Gauge } from "@/app/components/charts";
 import { Badge } from "@/app/components/ui/badge";
 import { Skeleton } from "@/app/components/ui/misc";
 import type { AdminOverviewMetrics, MetricsRange, PipelineMetrics, TrendValue } from "@/app/types/metrics";
 import { DotRow, Panel } from "@/app/features/admin/overview/panel";
-import { RANGE_LABEL, bucketSeries, percent, trendOf } from "@/app/features/admin/overview/metrics";
+import { RANGE_LABEL, bucketSeries, trendOf } from "@/app/features/admin/overview/metrics";
 
 function TrendBadge({ total }: { total?: TrendValue | null }) {
   const trend = trendOf(total);
@@ -76,43 +76,73 @@ export function ApplicationsChartCard({
           ) : (
             <ColumnChart data={columns} height={220} />
           )}
+          <p className="type-caption text-fg-caption">
+            Placements here are counted on the day they were confirmed; the pipeline and placement rate count
+            them by the day the student applied, so totals can differ near the start of the range.
+          </p>
         </div>
       )}
     </Panel>
   );
 }
 
-/** Placement rate = placement confirmed ÷ all applications, from the live status counts. */
+/**
+ * Placement rate from the API: placement confirmed ÷ (accepted + placement confirmed) — of the
+ * offers made, how many became confirmed placements. Null when no offers were made in the range.
+ */
 export function PlacementRateCard({
   pipeline,
   isLoading,
 }: {
-  pipeline: PipelineMetrics | undefined;
+  pipeline: PipelineMetrics | null | undefined;
   isLoading: boolean;
 }) {
   const apps = pipeline?.applications ?? {};
-  const total = Object.values(apps).reduce((s, n) => s + n, 0);
   const placed = apps["placement confirmed"] ?? 0;
-  const rate = percent(placed, total);
+  const offers = (apps.accepted ?? 0) + placed;
+  const rate = pipeline?.placementRate;
+  const anomalies = pipeline?.placementAnomalies ?? 0;
   return (
-    <Panel title="Placement rate" description="Confirmed placements across all applications">
-      {isLoading || !pipeline ? (
+    <Panel title="Placement rate" description="Offers in this period that became confirmed placements">
+      {isLoading ? (
         <div className="space-y-4">
           <Skeleton className="mx-auto h-28 w-52 rounded-t-full" />
           <Skeleton className="h-4 w-full" />
           <Skeleton className="h-4 w-full" />
           <Skeleton className="h-4 w-full" />
         </div>
+      ) : !pipeline ? (
+        <AwaitingData title="Placement rate is on the way" endpoint="GET /api/admin/metrics/pipeline" />
       ) : (
         <div className="flex h-full flex-col">
           <div className="pt-2">
-            <Gauge value={rate} tone="amber" size={210} label={`${placed.toLocaleString()} of ${total.toLocaleString()} placed`} />
+            {rate === null || rate === undefined ? (
+              <div className="flex h-32 flex-col items-center justify-center text-center">
+                <p className="type-stat-lg text-fg-heading">—</p>
+                <p className="mt-1 type-caption text-fg-caption">No offers made in this period yet</p>
+              </div>
+            ) : (
+              <Gauge
+                value={rate * 100}
+                tone="amber"
+                size={210}
+                label={`${placed.toLocaleString()} of ${offers.toLocaleString()} offers placed`}
+              />
+            )}
           </div>
           <ul className="mt-5 divide-y divide-line border-t border-line">
-            <DotRow dot="bg-success-500" label="Accepted" value={(apps.accepted ?? 0).toLocaleString()} />
+            <DotRow dot="bg-success-500" label="Accepted, awaiting confirmation" value={(apps.accepted ?? 0).toLocaleString()} />
             <DotRow dot="bg-amber" label="Placement confirmed" value={placed.toLocaleString()} />
             <DotRow dot="bg-error-500" label="Rejected" value={(apps.rejected ?? 0).toLocaleString()} />
           </ul>
+          {anomalies > 0 && (
+            <p className="mt-3 flex items-start gap-2 rounded-lg bg-warning-100 px-3 py-2 type-caption text-warning-700">
+              <AlertTriangle className="mt-px size-3.5 shrink-0" />
+              {anomalies === 1
+                ? "1 confirmed placement has a status other than accepted, so it isn't counted here."
+                : `${anomalies.toLocaleString()} confirmed placements have a status other than accepted, so they aren't counted here.`}
+            </p>
+          )}
         </div>
       )}
     </Panel>

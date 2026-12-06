@@ -1,5 +1,12 @@
 # Dashboard metrics — backend handoff
 
+> **Superseded.** This was the original request to the backend. The endpoints are now built;
+> the source of truth is [`dashboard-metrics-contract.md`](dashboard-metrics-contract.md). Key
+> differences: a placement is `status: "accepted"` + `placement.confirmed === true` (there is no
+> "placement confirmed" status — the frontend derives it with `app/lib/applications.ts`); the
+> placement rate is placement confirmed ÷ (accepted + placement confirmed); several fields are
+> nullable; and the review SLA is configurable (`slaHours`).
+
 The redesigned student and admin overviews show two kinds of numbers:
 
 1. **Live today** — built from endpoints that already exist (listed per card below).

@@ -13,16 +13,17 @@ import type {
 } from "../types/metrics";
 
 /**
- * GET a metrics endpoint. These are new (docs/backend-dashboard-metrics.md); until the backend
- * ships one it answers 404/501, which resolves to `null` so the card can say "Awaiting data"
- * instead of erroring. Any other failure still throws.
+ * GET a metrics endpoint. Resolves to `null` when the endpoint isn't available to this user —
+ * 404/501 (not deployed yet) or 403 (e.g. an admin browsing the student portal hits the
+ * students-only `/api/student/metrics`) — so the card shows "Awaiting data" instead of an error.
+ * Any other failure still throws.
  */
 async function getMetric<T>(url: string, params?: Record<string, unknown>): Promise<T | null> {
   try {
     const { data } = await axiosInstance.get<ApiResponse<T>>(url, { params });
     return data.data;
   } catch (err) {
-    if (isAxiosError(err) && (err.response?.status === 404 || err.response?.status === 501)) return null;
+    if (isAxiosError(err) && [403, 404, 501].includes(err.response?.status ?? 0)) return null;
     throw err;
   }
 }

@@ -16,6 +16,7 @@ import { Tabs } from "@/app/components/ui/tabs";
 import { getApiError } from "@/app/lib/api-error";
 import { CompanyLogo } from "@/app/features/student/company-logo";
 import { useNow } from "@/app/features/student/use-now";
+import { applicationBucket } from "@/app/lib/applications";
 
 const tabs = [
   { id: "all", label: "All" },
@@ -151,7 +152,7 @@ export default function StudentApplicationsPage() {
       header: "Status",
       render: (app) => (
         <div className="flex max-w-xs flex-col items-start gap-2">
-          <StatusPill status={app.status} />
+          <StatusPill status={applicationBucket(app)} />
           {placementNote(app)}
         </div>
       ),
@@ -184,7 +185,7 @@ export default function StudentApplicationsPage() {
             <p className="type-body-sm-semibold text-fg-heading">{info.listingTitle}</p>
             <p className="truncate type-caption text-fg-caption">{info.companyName}</p>
           </div>
-          <StatusPill status={app.status} />
+          <StatusPill status={applicationBucket(app)} />
         </div>
         {placementNote(app)}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">

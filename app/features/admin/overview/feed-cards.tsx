@@ -20,7 +20,7 @@ import { StatusPill } from "@/app/components/status-pill";
 import { Badge } from "@/app/components/ui/badge";
 import { Avatar, Skeleton } from "@/app/components/ui/misc";
 import { actionTone, logActor, logTime } from "@/app/features/admin/part-b/audit-log-parts";
-import { formatDate, fullName, timeAgo } from "@/app/lib/format";
+import { daysUntilLagosDay, formatDate, fullName, lagosDeadlineLabel, timeAgo } from "@/app/lib/format";
 import { cn } from "@/app/lib/utils";
 import type { AuditLog } from "@/app/types/admin";
 import type { User } from "@/app/types/auth";
@@ -28,6 +28,7 @@ import type { ExpiringListing, TopCompany } from "@/app/types/metrics";
 import type { Application } from "@/app/types/student";
 import { ListSkeleton, Panel } from "@/app/features/admin/overview/panel";
 import { humanizeAction } from "@/app/features/admin/overview/metrics";
+import { applicationBucket } from "@/app/lib/applications";
 
 /* Recent applications ------------------------------------------------------------------------ */
 
@@ -46,7 +47,7 @@ function ApplicationRow({ application }: { application: Application }) {
         </p>
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1">
-        <StatusPill status={application.status} />
+        <StatusPill status={applicationBucket(application)} />
         <span className="type-caption text-fg-caption">{timeAgo(application.appliedAt || application.createdAt)}</span>
       </div>
     </li>
@@ -217,11 +218,6 @@ export function TopCompaniesCard({ companies, isLoading }: { companies: TopCompa
 
 /* Closing this week ---------------------------------------------------------------------------- */
 
-function daysUntil(date: string) {
-  const ms = new Date(date).getTime() - Date.now();
-  return Math.ceil(ms / (24 * 60 * 60 * 1000));
-}
-
 export function ClosingSoonCard({ listings, isLoading }: { listings: ExpiringListing[] | null | undefined; isLoading: boolean }) {
   return (
     <Panel title="Closing this week" description="Listing deadlines in the next 7 days" href="/admin/listings">
@@ -234,17 +230,17 @@ export function ClosingSoonCard({ listings, isLoading }: { listings: ExpiringLis
       ) : (
         <ul className="-my-2.5 divide-y divide-line">
           {listings.map((l) => {
-            const days = daysUntil(l.deadline);
+            const days = daysUntilLagosDay(l.deadline);
             return (
               <li key={l.listingId} className="flex items-center gap-3 py-2.5">
                 <div className="min-w-0 flex-1">
                   <p className="truncate type-body-sm-medium text-fg-heading">{l.title}</p>
                   <p className="truncate type-caption text-fg-caption">
-                    {l.companyName} · {l.applications.toLocaleString()} applicant{l.applications === 1 ? "" : "s"}
+                    {l.companyName ?? "Unknown company"} · {l.applications.toLocaleString()} applicant{l.applications === 1 ? "" : "s"}
                   </p>
                 </div>
-                <Badge tone={days <= 2 ? "warning" : "neutral"} title={formatDate(l.deadline)}>
-                  {timeAgo(l.deadline)}
+                <Badge tone={days <= 1 ? "error" : days <= 3 ? "warning" : "neutral"} title={formatDate(l.deadline)}>
+                  {lagosDeadlineLabel(l.deadline)}
                 </Badge>
               </li>
             );

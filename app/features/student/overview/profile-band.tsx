@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, BadgeCheck, CalendarDays, Check, CircleAlert, Plane } from "lucide-react";
 import type { StudentProfile } from "@/app/types/student";
@@ -199,7 +200,7 @@ export function ProfileStrength({
 
 type ChecklistItem = StudentMetrics["profileChecklist"][number];
 
-/** The checklist, worked out from the profile (used until `/api/student/metrics` ships it). */
+/** The checklist worked out from the profile — used only while `/api/student/metrics` is unavailable. */
 export function deriveChecklist(p?: StudentProfile): ChecklistItem[] {
   return [
     { key: "cv", label: "Upload your CV", done: !!p?.cv?.url },
@@ -212,6 +213,13 @@ export function deriveChecklist(p?: StudentProfile): ChecklistItem[] {
   ];
 }
 
+/** How many open items the checklist shows before "Show all". */
+const CHECKLIST_PREVIEW = 4;
+
+/**
+ * Progress across every item (the API sends 15), then the next few to-dos in order. "Show all"
+ * expands to the full list with done items struck through.
+ */
 export function ProfileChecklist({
   items,
   loading,
@@ -221,7 +229,13 @@ export function ProfileChecklist({
   loading: boolean;
   className?: string;
 }) {
+  const [showAll, setShowAll] = useState(false);
   const done = items.filter((i) => i.done).length;
+  const todo = items.filter((i) => !i.done);
+  const visible = showAll ? items : todo.slice(0, CHECKLIST_PREVIEW);
+  const hidden = items.length - visible.length;
+  const pct = items.length ? Math.round((done / items.length) * 100) : 0;
+
   return (
     <Panel
       title="Profile checklist"
@@ -232,33 +246,61 @@ export function ProfileChecklist({
     >
       {loading ? (
         <div className="flex flex-col gap-3">
-          {Array.from({ length: 6 }).map((_, i) => (
+          {Array.from({ length: 5 }).map((_, i) => (
             <Skeleton key={i} className="h-5 w-full" />
           ))}
         </div>
       ) : (
         <>
-          <div className="mb-4 flex gap-1" aria-hidden>
-            {items.map((i) => (
-              <span key={i.key} className={cn("h-1.5 flex-1 rounded-full", i.done ? "bg-brand" : "bg-surface-2")} />
-            ))}
+          <div className="mb-4 flex items-center gap-3">
+            <div
+              className="h-2 flex-1 overflow-hidden rounded-full bg-surface-2"
+              role="progressbar"
+              aria-valuenow={pct}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label="Profile checklist progress"
+            >
+              <div className="h-full rounded-full bg-brand transition-[width] duration-700" style={{ width: `${pct}%` }} />
+            </div>
+            <span className="type-caption-medium text-fg-heading tabular-nums">{pct}%</span>
           </div>
-          <ul className="grid gap-x-6 gap-y-2.5 md:grid-cols-2 xl:grid-cols-1">
-            {items.map((item) => (
-              <li key={item.key} className="flex min-w-0 items-center gap-2.5">
-                {item.done ? (
-                  <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-success-500 text-white">
-                    <Check className="size-3" strokeWidth={3} />
-                  </span>
-                ) : (
-                  <span className="size-5 shrink-0 rounded-full border-2 border-dashed border-divider" />
-                )}
-                <span className={cn("truncate type-body-sm", item.done ? "text-fg-caption line-through" : "text-fg-heading")}>
-                  {item.label}
-                </span>
-              </li>
-            ))}
-          </ul>
+
+          {todo.length === 0 && !showAll ? (
+            <p className="flex items-center gap-2 type-body-sm text-success-700">
+              <BadgeCheck className="size-4" /> Every item is done.
+            </p>
+          ) : (
+            <>
+              {!showAll && <p className="mb-2.5 type-caption-medium text-fg-caption">Next up</p>}
+              <ul className="grid gap-x-6 gap-y-2.5 md:grid-cols-2 xl:grid-cols-1">
+                {visible.map((item) => (
+                  <li key={item.key} className="flex min-w-0 items-center gap-2.5">
+                    {item.done ? (
+                      <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-success-500 text-white">
+                        <Check className="size-3" strokeWidth={3} />
+                      </span>
+                    ) : (
+                      <span className="size-5 shrink-0 rounded-full border-2 border-dashed border-divider" />
+                    )}
+                    <span className={cn("truncate type-body-sm", item.done ? "text-fg-caption line-through" : "text-fg-heading")}>
+                      {item.label}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+
+          {(hidden > 0 || showAll) && (
+            <button
+              type="button"
+              onClick={() => setShowAll((v) => !v)}
+              className="mt-3 inline-flex items-center gap-1 rounded type-caption-medium text-brand outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand/20"
+            >
+              {showAll ? "Show less" : `Show all ${items.length}`}
+            </button>
+          )}
         </>
       )}
     </Panel>

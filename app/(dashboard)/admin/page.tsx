@@ -6,6 +6,7 @@ import { motion } from "framer-motion";
 import { ArrowRight, Award, Briefcase, CheckSquare, Inbox, Users } from "lucide-react";
 import { useAdminAuditLogs, useAdminDashboard } from "@/app/hooks/useAdmin";
 import {
+  useAdminBreakdown,
   useAdminExpiringListings,
   useAdminOverviewMetrics,
   useAdminPipeline,
@@ -17,8 +18,9 @@ import { StatCard, StatGrid } from "@/app/components/stat-card";
 import { Button } from "@/app/components/ui/button";
 import { Tabs } from "@/app/components/ui/tabs";
 import type { MetricsRange } from "@/app/types/metrics";
-import { RANGES, RANGE_LABEL, percent, trendOf } from "@/app/features/admin/overview/metrics";
+import { RANGES, RANGE_LABEL, trendOf } from "@/app/features/admin/overview/metrics";
 import { ApplicationsChartCard, PlacementRateCard } from "@/app/features/admin/overview/chart-cards";
+import { LocationBreakdownCard } from "@/app/features/admin/overview/breakdown-card";
 import {
   PipelineFunnelCard,
   ReviewSpeedCard,
@@ -41,6 +43,7 @@ export default function AdminDashboardPage() {
   const speed = useAdminReviewSpeed(range);
   const topCompanies = useAdminTopCompanies(range);
   const expiring = useAdminExpiringListings(7);
+  const byLocation = useAdminBreakdown("location", range);
   const audit = useAdminAuditLogs({ limit: 8 });
 
   const stats = dashboard?.stats;
@@ -49,9 +52,9 @@ export default function AdminDashboardPage() {
   const pendingSubmissions = dashboard?.pendingSubmissions ?? 0;
 
   const totals = overview.data?.totals;
-  const apps = pipeline.data?.applications;
-  const allApplications = apps ? Object.values(apps).reduce((s, n) => s + n, 0) : 0;
-  const placementRate = apps ? percent(apps["placement confirmed"] ?? 0, allApplications) : null;
+  // placement confirmed ÷ (accepted + placement confirmed), straight from the API.
+  const rate = pipeline.data?.placementRate;
+  const placementRate = rate === null || rate === undefined ? null : Math.round(rate * 1000) / 10;
   const liveListings = pipeline.data?.listings.published ?? stats?.totalListings;
 
   return (
@@ -101,7 +104,7 @@ export default function AdminDashboardPage() {
           featured
           title="Active applications"
           value={isLoading ? "—" : (stats?.activeApplications ?? 0).toLocaleString()}
-          subtitle="Pending vetting & review"
+          subtitle="Right now · pending vetting & review"
           icon={<CheckSquare />}
           trend={trendOf(totals?.applications)}
           spark={overview.data?.series.map((d) => d.applications)}
@@ -110,7 +113,7 @@ export default function AdminDashboardPage() {
           index={1}
           title="Students"
           value={isLoading ? "—" : (stats?.totalStudents ?? 0).toLocaleString()}
-          subtitle={totals ? `${totals.signups.value.toLocaleString()} new, ${RANGE_LABEL[range]}` : "Registered undergraduates"}
+          subtitle={totals ? `All time · ${totals.signups.value.toLocaleString()} new, ${RANGE_LABEL[range]}` : "All time · registered students"}
           icon={<Users />}
           accentColor="blue"
           trend={trendOf(totals?.signups)}
@@ -119,7 +122,7 @@ export default function AdminDashboardPage() {
           index={2}
           title="Live listings"
           value={liveListings === undefined ? "—" : liveListings.toLocaleString()}
-          subtitle={`Across ${(stats?.totalCompanies ?? 0).toLocaleString()} verified companies`}
+          subtitle={`Right now · across ${(stats?.totalCompanies ?? 0).toLocaleString()} companies`}
           icon={<Briefcase />}
           accentColor="purple"
           trend={trendOf(totals?.newListings)}
@@ -128,7 +131,7 @@ export default function AdminDashboardPage() {
           index={3}
           title="Placements confirmed"
           value={isLoading ? "—" : (stats?.placementsConfirmed ?? 0).toLocaleString()}
-          subtitle={placementRate === null ? "Successfully matched" : `${placementRate}% placement rate`}
+          subtitle={placementRate === null ? "All time" : `All time · ${placementRate}% of offers placed, ${RANGE_LABEL[range]}`}
           icon={<Award />}
           accentColor="emerald"
           trend={trendOf(totals?.placements)}
@@ -167,6 +170,8 @@ export default function AdminDashboardPage() {
           <ClosingSoonCard listings={expiring.data} isLoading={expiring.isLoading} />
         </div>
       </div>
+
+      <LocationBreakdownCard rows={byLocation.data} isLoading={byLocation.isLoading} rangeLabel={RANGE_LABEL[range]} />
 
       <RecentSignupsCard users={recentUsers} isLoading={isLoading} />
     </div>

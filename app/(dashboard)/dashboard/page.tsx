@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ArrowRight, Bell, Briefcase, CheckSquare, FileCheck, Search, Send, Sparkles } from "lucide-react";
 import { useAuthStore } from "@/app/stores/authStore";
 import { useStudentDashboard, useStudentProfile } from "@/app/hooks/useStudent";
@@ -39,6 +40,7 @@ function greeting(now: number) {
 }
 
 export default function StudentDashboardPage() {
+  const router = useRouter();
   const { user } = useAuthStore();
   const now = useNow();
   const { data: dashboard, isLoading } = useStudentDashboard();
@@ -151,9 +153,19 @@ export default function StudentDashboardPage() {
           index={2}
           title="Matching listings"
           value={metrics?.matchingListings ?? "—"}
-          subtitle={metrics ? "Fit your skills and dates" : "Coming soon"}
+          subtitle={
+            !metrics
+              ? "Coming soon"
+              : metrics.matchingListings === null
+                ? "Set your preferences to see matches"
+                : metrics.deadlinesThisWeek > 0
+                  ? `${metrics.deadlinesThisWeek} closing this week`
+                  : "Fit your locations and internship type"
+          }
           icon={<Sparkles />}
           accentColor="purple"
+          // No preferences yet: the card takes them to the profile to set them.
+          onClick={metrics && metrics.matchingListings === null ? () => router.push("/dashboard/profile") : undefined}
         />
         <StatCard
           index={3}

@@ -57,8 +57,8 @@ export function percent(part: number, whole: number) {
 }
 
 /** "18h", "2.2d". */
-export function formatHours(hours: number) {
-  if (!Number.isFinite(hours)) return "—";
+export function formatHours(hours: number | null | undefined) {
+  if (hours === null || hours === undefined || !Number.isFinite(hours)) return "—";
   if (hours < 1) return `${Math.round(hours * 60)}m`;
   if (hours < 48) return `${Math.round(hours * 10) / 10}h`;
   return `${Math.round((hours / 24) * 10) / 10}d`;

@@ -45,3 +45,27 @@ export function timeAgo(value?: string | null) {
 export function fullName(person?: { firstName?: string; lastName?: string } | null) {
   return `${person?.firstName ?? ""} ${person?.lastName ?? ""}`.trim();
 }
+
+/** Lagos is UTC+1 all year (no daylight saving). */
+const LAGOS_OFFSET_MS = 60 * 60 * 1000;
+
+/**
+ * Whole days until the END of a Lagos calendar day given as `YYYY-MM-DD` (the API's deadline
+ * format): 0 = closes today, 1 = tomorrow. Negative once the day has passed.
+ */
+export function daysUntilLagosDay(ymd: string) {
+  const [y, m, d] = ymd.split("-").map(Number);
+  if (!y || !m || !d) return NaN;
+  const endOfDay = Date.UTC(y, m - 1, d + 1) - LAGOS_OFFSET_MS; // next Lagos midnight
+  return Math.floor((endOfDay - Date.now()) / (24 * 60 * 60 * 1000));
+}
+
+/** "Closes today", "Closes tomorrow", "In 5 days" for a Lagos `YYYY-MM-DD` deadline. */
+export function lagosDeadlineLabel(ymd: string) {
+  const days = daysUntilLagosDay(ymd);
+  if (Number.isNaN(days)) return "—";
+  if (days < 0) return "Closed";
+  if (days === 0) return "Closes today";
+  if (days === 1) return "Closes tomorrow";
+  return `In ${days} days`;
+}

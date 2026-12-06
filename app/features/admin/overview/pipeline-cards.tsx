@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { AlarmClock, ArrowRight } from "lucide-react";
+import { AlarmClock, ArrowRight, Info } from "lucide-react";
 import { AwaitingData, SegmentBar, type Segment } from "@/app/components/charts";
 import { Button } from "@/app/components/ui/button";
 import { Skeleton } from "@/app/components/ui/misc";
 import { cn } from "@/app/lib/utils";
-import type { PipelineMetrics, ReviewSpeedMetrics } from "@/app/types/metrics";
+import type { HoursSummary, PipelineMetrics, ReviewSpeedMetrics } from "@/app/types/metrics";
 import { Panel } from "@/app/features/admin/overview/panel";
 import { formatHours, percent } from "@/app/features/admin/overview/metrics";
 
@@ -71,9 +71,16 @@ function FunnelRow({
 
 /**
  * How far applications have got: each stage counts the applications that reached it
- * (e.g. "Reviewed" includes the ones accepted and placed since), as a share of all applications.
+ * (e.g. "Reviewed" includes the ones accepted and placed since), as a share of all applications
+ * in the range. The API's buckets are exclusive, so the stages are summed up the funnel here.
  */
-export function PipelineFunnelCard({ pipeline, isLoading }: { pipeline?: PipelineMetrics; isLoading: boolean }) {
+export function PipelineFunnelCard({
+  pipeline,
+  isLoading,
+}: {
+  pipeline: PipelineMetrics | null | undefined;
+  isLoading: boolean;
+}) {
   const a = pipeline?.applications ?? {};
   const n = (k: string) => a[k] ?? 0;
   const total = Object.values(a).reduce((s, v) => s + v, 0);
@@ -91,9 +98,15 @@ export function PipelineFunnelCard({ pipeline, isLoading }: { pipeline?: Pipelin
     { label: "Withdrawn", value: n("withdrawn"), bar: "bg-divider" },
   ];
   return (
-    <Panel title="Application pipeline" description="Reached each stage, % of all applications" href="/admin/applications">
-      {isLoading || !pipeline ? (
+    <Panel
+      title="Application pipeline"
+      description="Applications in this period, by the furthest stage reached"
+      href="/admin/applications"
+    >
+      {isLoading ? (
         <RowsSkeleton rows={5} />
+      ) : !pipeline ? (
+        <AwaitingData title="Pipeline counts are on the way" endpoint="GET /api/admin/metrics/pipeline" />
       ) : (
         <div className="flex flex-col gap-4">
           <ul className="space-y-3.5">
@@ -122,19 +135,27 @@ const SUBMISSION_SEGMENTS: Omit<Segment, "value">[] = [
 ];
 
 /** Internship leads by status, with how many still need a human. */
-export function SubmissionQueueCard({ pipeline, isLoading }: { pipeline?: PipelineMetrics; isLoading: boolean }) {
+export function SubmissionQueueCard({
+  pipeline,
+  isLoading,
+}: {
+  pipeline: PipelineMetrics | null | undefined;
+  isLoading: boolean;
+}) {
   const s = pipeline?.submissions ?? {};
   const segments = SUBMISSION_SEGMENTS.map((seg) => ({ ...seg, value: s[seg.key] ?? 0 }));
   const open = ["pending", "processing", "reviewed", "failed"].reduce((sum, k) => sum + (s[k] ?? 0), 0);
   const total = segments.reduce((sum, seg) => sum + seg.value, 0);
   return (
-    <Panel title="Submission queue" description="Scraped and student-submitted leads">
-      {isLoading || !pipeline ? (
+    <Panel title="Submission queue" description="Leads submitted in this period">
+      {isLoading ? (
         <div className="space-y-4">
           <Skeleton className="h-9 w-28" />
           <Skeleton className="h-3 w-full rounded-full" />
           <Skeleton className="h-16 w-full" />
         </div>
+      ) : !pipeline ? (
+        <AwaitingData title="Queue counts are on the way" endpoint="GET /api/admin/metrics/pipeline" />
       ) : (
         <div className="flex h-full flex-col gap-5">
           <div className="flex items-baseline gap-2">
@@ -155,7 +176,7 @@ export function SubmissionQueueCard({ pipeline, isLoading }: { pipeline?: Pipeli
   );
 }
 
-function SpeedRow({ label, value }: { label: string; value: { median: number; p90: number } }) {
+function SpeedRow({ label, value }: { label: string; value: HoursSummary }) {
   return (
     <li className="flex items-center justify-between gap-3 py-3 first:pt-0">
       <span className="min-w-0 truncate type-body-sm text-fg-body">{label}</span>
@@ -206,10 +227,18 @@ export function ReviewSpeedCard({
               )}
             >
               {speed.awaitingReviewOver48h > 0
-                ? `${speed.awaitingReviewOver48h.toLocaleString()} waiting over 48h for review`
-                : "Nothing waiting over 48h"}
+                ? `${speed.awaitingReviewOver48h.toLocaleString()} waiting over ${formatHours(speed.slaHours)} for review`
+                : `Nothing waiting over ${formatHours(speed.slaHours)}`}
             </p>
           </div>
+          {speed.missingResponseCount > 0 && (
+            <p className="flex items-start gap-2 type-caption text-fg-caption">
+              <Info className="mt-px size-3.5 shrink-0" />
+              {speed.missingResponseCount === 1
+                ? "1 decided application has no response time recorded, so it isn't in these timings."
+                : `${speed.missingResponseCount.toLocaleString()} decided applications have no response time recorded, so they aren't in these timings.`}
+            </p>
+          )}
         </div>
       )}
     </Panel>

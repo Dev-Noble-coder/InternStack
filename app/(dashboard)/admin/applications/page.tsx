@@ -35,6 +35,7 @@ import type { Application } from "@/app/types/student";
 import { apiErrorMessage } from "@/app/lib/api-error";
 import { SearchInput } from "@/app/features/admin/part-a/search-input";
 import { ScoreBreakdown, ScoreRing } from "@/app/features/admin/part-a/vetting-score";
+import { applicationBucket } from "@/app/lib/applications";
 
 const tabs = [
   { id: "all", label: "All" },
@@ -173,7 +174,7 @@ export default function AdminApplicationsPage() {
     {
       key: "status",
       header: "Status",
-      render: (a) => <StatusPill status={a.status} />,
+      render: (a) => <StatusPill status={applicationBucket(a)} />,
     },
     {
       key: "appliedAt",
@@ -203,7 +204,7 @@ export default function AdminApplicationsPage() {
             <p className="truncate type-body-sm-semibold text-fg-heading">{name}</p>
             <p className="truncate type-caption text-fg-caption">{email}</p>
           </div>
-          <StatusPill status={a.status} />
+          <StatusPill status={applicationBucket(a)} />
         </div>
         <div className="rounded-xl bg-surface px-3 py-2">
           <p className="truncate type-body-sm-medium text-fg-heading">{title}</p>
@@ -341,7 +342,7 @@ export default function AdminApplicationsPage() {
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <StatusPill status={detailData.status} />
+                  <StatusPill status={applicationBucket(detailData)} />
                   {detailData.cvSnapshot?.url && (
                     <Button variant="outline" size="sm" asChild>
                       <a href={detailData.cvSnapshot.url} target="_blank" rel="noreferrer">
