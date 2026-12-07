@@ -33,6 +33,8 @@ export interface PipelineMetrics {
   listings: Record<string, number>;
   /** Confirmed placements whose status is not "accepted" (data to fix). */
   placementAnomalies: number;
+  /** Ids of those applications (up to 50), to open them for review. */
+  placementAnomalyIds: string[];
   /** placement confirmed ÷ (accepted + placement confirmed), 0–1; null when that is zero. */
   placementRate: number | null;
 }
@@ -47,8 +49,8 @@ export interface ReviewSpeedMetrics {
   applicationToReviewHours: HoursSummary;
   reviewToDecisionHours: HoursSummary;
   submissionToApprovalHours: HoursSummary;
-  /** Applications still "applied" for longer than `slaHours` (named for the original 48h). */
-  awaitingReviewOver48h: number;
+  /** Applications still "applied" for longer than `slaHours` (all time, not range-filtered). */
+  awaitingReviewOverSla: number;
   /** The configured review SLA in hours. */
   slaHours: number;
   /** Reviewed/accepted/rejected applications with no response timestamp. */
@@ -88,7 +90,7 @@ export interface StudentMetrics {
   medianResponseDays: number | null;
   /** null when the student has set neither preferred locations nor internship type. */
   matchingListings: number | null;
-  /** 15 items, in the order to do them. */
+  /** 7 items, in the order to do them; the same rule as `completionPercentage`. */
   profileChecklist: { key: string; label: string; done: boolean }[];
   /** Matching listings closing in the next 7 days that the student hasn't applied to. */
   deadlinesThisWeek: number;

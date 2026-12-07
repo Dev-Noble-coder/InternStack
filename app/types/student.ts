@@ -51,8 +51,7 @@ export type ApplicationStatus =
   | "reviewed"
   | "accepted"
   | "rejected"
-  | "withdrawn"
-  | "placement confirmed";
+  | "withdrawn";
 
 export interface ApplicationPlacement {
   confirmed: boolean;

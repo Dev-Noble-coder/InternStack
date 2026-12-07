@@ -214,20 +214,20 @@ export function ReviewSpeedCard({
           <div
             className={cn(
               "mt-auto flex items-center gap-3 rounded-xl px-3.5 py-3",
-              speed.awaitingReviewOver48h > 0 ? "bg-warning-100" : "bg-success-100",
+              speed.awaitingReviewOverSla > 0 ? "bg-warning-100" : "bg-success-100",
             )}
           >
             <AlarmClock
-              className={cn("size-4 shrink-0", speed.awaitingReviewOver48h > 0 ? "text-warning-700" : "text-success-700")}
+              className={cn("size-4 shrink-0", speed.awaitingReviewOverSla > 0 ? "text-warning-700" : "text-success-700")}
             />
             <p
               className={cn(
                 "type-body-sm-medium",
-                speed.awaitingReviewOver48h > 0 ? "text-warning-700" : "text-success-700",
+                speed.awaitingReviewOverSla > 0 ? "text-warning-700" : "text-success-700",
               )}
             >
-              {speed.awaitingReviewOver48h > 0
-                ? `${speed.awaitingReviewOver48h.toLocaleString()} waiting over ${formatHours(speed.slaHours)} for review`
+              {speed.awaitingReviewOverSla > 0
+                ? `${speed.awaitingReviewOverSla.toLocaleString()} waiting over ${formatHours(speed.slaHours)} for review`
                 : `Nothing waiting over ${formatHours(speed.slaHours)}`}
             </p>
           </div>

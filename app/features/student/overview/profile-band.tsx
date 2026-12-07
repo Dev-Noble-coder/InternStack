@@ -203,13 +203,14 @@ type ChecklistItem = StudentMetrics["profileChecklist"][number];
 /** The checklist worked out from the profile — used only while `/api/student/metrics` is unavailable. */
 export function deriveChecklist(p?: StudentProfile): ChecklistItem[] {
   return [
+    // Same keys, labels and order as the API's checklist (see the metrics contract).
     { key: "cv", label: "Upload your CV", done: !!p?.cv?.url },
     { key: "institution", label: "Add your institution", done: !!p?.institution?.trim() },
-    { key: "matric", label: "Add your matric number", done: !!p?.matricNumber?.trim() },
-    { key: "department", label: "Add department and level", done: !!p?.department?.trim() && !!p?.level?.trim() },
+    { key: "matricNumber", label: "Add your matric number", done: !!p?.matricNumber?.trim() },
+    { key: "departmentAndLevel", label: "Add your department and level", done: !!p?.department?.trim() && !!p?.level?.trim() },
     { key: "skills", label: "Add at least 5 skills", done: (p?.skills?.length ?? 0) >= 5 },
-    { key: "locations", label: "Choose preferred locations", done: (p?.preferredLocations?.length ?? 0) > 0 },
-    { key: "period", label: "Set your SIWES period", done: !!p?.internshipStartPeriod && !!p?.internshipEndPeriod },
+    { key: "preferredLocations", label: "Add preferred locations", done: (p?.preferredLocations?.length ?? 0) > 0 },
+    { key: "internshipPeriod", label: "Set your internship period", done: !!p?.internshipStartPeriod && !!p?.internshipEndPeriod },
   ];
 }
 
@@ -217,7 +218,7 @@ export function deriveChecklist(p?: StudentProfile): ChecklistItem[] {
 const CHECKLIST_PREVIEW = 4;
 
 /**
- * Progress across every item (the API sends 15), then the next few to-dos in order. "Show all"
+ * Progress across every item (the API sends 7), then the next few to-dos in order. "Show all"
  * expands to the full list with done items struck through.
  */
 export function ProfileChecklist({

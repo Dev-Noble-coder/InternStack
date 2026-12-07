@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { AlertTriangle, ArrowDownRight, ArrowUpRight } from "lucide-react";
 import { AwaitingData, ColumnChart, Gauge } from "@/app/components/charts";
 import { Badge } from "@/app/components/ui/badge";
@@ -102,6 +103,7 @@ export function PlacementRateCard({
   const offers = (apps.accepted ?? 0) + placed;
   const rate = pipeline?.placementRate;
   const anomalies = pipeline?.placementAnomalies ?? 0;
+  const anomalyIds = pipeline?.placementAnomalyIds ?? [];
   return (
     <Panel title="Placement rate" description="Offers in this period that became confirmed placements">
       {isLoading ? (
@@ -136,12 +138,25 @@ export function PlacementRateCard({
             <DotRow dot="bg-error-500" label="Rejected" value={(apps.rejected ?? 0).toLocaleString()} />
           </ul>
           {anomalies > 0 && (
-            <p className="mt-3 flex items-start gap-2 rounded-lg bg-warning-100 px-3 py-2 type-caption text-warning-700">
+            <div className="mt-3 flex items-start gap-2 rounded-lg bg-warning-100 px-3 py-2 type-caption text-warning-700">
               <AlertTriangle className="mt-px size-3.5 shrink-0" />
-              {anomalies === 1
-                ? "1 confirmed placement has a status other than accepted, so it isn't counted here."
-                : `${anomalies.toLocaleString()} confirmed placements have a status other than accepted, so they aren't counted here.`}
-            </p>
+              <p className="min-w-0 flex-1">
+                {anomalies === 1
+                  ? "1 confirmed placement has a status other than accepted, so it isn't counted here."
+                  : `${anomalies.toLocaleString()} confirmed placements have a status other than accepted, so they aren't counted here.`}
+                {anomalyIds.length > 0 && (
+                  <>
+                    {" "}
+                    <Link
+                      href={`/admin/applications?anomalies=${anomalyIds.join(",")}`}
+                      className="type-caption-medium underline underline-offset-2 hover:no-underline"
+                    >
+                      Review {anomalyIds.length === 1 ? "it" : anomalyIds.length < anomalies ? `the first ${anomalyIds.length}` : "them"}
+                    </Link>
+                  </>
+                )}
+              </p>
+            </div>
           )}
         </div>
       )}

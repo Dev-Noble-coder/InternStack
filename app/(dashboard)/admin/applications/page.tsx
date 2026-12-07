@@ -66,7 +66,19 @@ export default function AdminApplicationsPage() {
   const [activeTab, setActiveTab] = useState<string>("all");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
-  const [selectedAppId, setSelectedAppId] = useState<string | null>(null);
+  // Deep links: ?application=<id> opens one application; ?anomalies=<id,id,…> (from the
+  // dashboard's placement warning) opens the first and steps through the rest. The dashboard
+  // layout renders pages only in the browser, so reading the URL here is safe.
+  const [flagged] = useState<string[]>(() => {
+    if (typeof window === "undefined") return [];
+    const raw = new URLSearchParams(window.location.search).get("anomalies") ?? "";
+    return raw.split(",").map((id) => id.trim()).filter(Boolean);
+  });
+  const [selectedAppId, setSelectedAppId] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null;
+    return new URLSearchParams(window.location.search).get("application") ?? flagged[0] ?? null;
+  });
+  const flaggedIndex = selectedAppId ? flagged.indexOf(selectedAppId) : -1;
 
   const debouncedSearch = useDebounce(search, 350);
 
@@ -234,6 +246,24 @@ export default function AdminApplicationsPage() {
         description="Check eligibility, read the advisory vetting score, move applications through review and confirm placements."
       />
 
+      {flagged.length > 0 && (
+        <div className="flex flex-col gap-3 rounded-2xl border border-warning-500/30 bg-warning-100 px-4 py-3 sm:flex-row sm:items-center">
+          <p className="min-w-0 flex-1 type-body-sm text-warning-700">
+            <span className="type-body-sm-semibold">Reviewing {flagged.length} flagged placement{flagged.length === 1 ? "" : "s"}.</span>{" "}
+            These are marked as confirmed placements but their status isn&apos;t accepted.
+          </p>
+          {flagged.length > 1 && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="shrink-0 self-start sm:self-auto"
+              onClick={() => setSelectedAppId(flagged[(flaggedIndex + 1) % flagged.length])}
+            >
+              {flaggedIndex >= 0 ? `Next flagged (${((flaggedIndex + 1) % flagged.length) + 1} of ${flagged.length})` : "Open first flagged"}
+            </Button>
+          )}
+        </div>
+      )}
       <DataTable
         columns={columns}
         data={items}

@@ -5,7 +5,9 @@
 > differences: a placement is `status: "accepted"` + `placement.confirmed === true` (there is no
 > "placement confirmed" status — the frontend derives it with `app/lib/applications.ts`); the
 > placement rate is placement confirmed ÷ (accepted + placement confirmed); several fields are
-> nullable; and the review SLA is configurable (`slaHours`).
+> nullable; the review SLA is configurable (`slaHours`, count in `awaitingReviewOverSla`); the
+> profile checklist is 7 items and shares one function with `completionPercentage`; and
+> `placementAnomalyIds` lists the flagged applications.
 
 The redesigned student and admin overviews show two kinds of numbers:
 
