@@ -1,6 +1,6 @@
 /**
- * Shapes for the dashboard metrics endpoints. Source of truth: the backend's
- * "Dashboard metrics contract" (summarised in docs/backend-dashboard-metrics.md).
+ * Shapes for the dashboard metrics endpoints, as defined by the backend's "Dashboard metrics
+ * contract" (the backend team owns that document).
  *
  * A placement is an application with `status: "accepted"` AND `placement.confirmed === true` —
  * "placement confirmed" is a derived bucket, not a stored status.
